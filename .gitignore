@@ -1,0 +1,49 @@
+# Virtual environment & Quarto build outputs
+.venv/
+_book/
+.quarto/
+*_cache/
+*_files/
+__pycache__/
+*.pyc
+**/*.quarto_ipynb
+
+# Local workflow, agent configuration, tooling, and backups (never public)
+.agents/
+AGENTS.md
+tools/
+_environment
+Backup/
+releases/
+
+# All raw, extracted, and personal source materials
+00_sources/
+
+# Unused legacy circuit drafts
+01_circuits/_legacy/
+
+# KiCad local UI state, backups, caches, and lock files
+*.kicad_prl
+*-backups/
+fp-info-cache
+*.kicad_pcb-bak
+*.kicad_sch-bak
+~*.lck
+
+# Raw simulation & LaTeX scratch outputs
+*.raw
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.out
+*.toc
+*.lof
+*.lot
+*-converted-to.pdf
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+~$*

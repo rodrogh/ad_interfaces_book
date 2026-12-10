@@ -1,0 +1,282 @@
+\documentclass[border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, patterns, calc}
+
+\definecolor{fieldblue}{HTML}{DBEAFE}
+\definecolor{fieldborder}{HTML}{1D4ED8}
+\definecolor{dgndgreen}{HTML}{DCFCE7}
+\definecolor{dgndborder}{HTML}{15803D}
+\definecolor{fcutrace}{HTML}{DC2626}
+\definecolor{keepoutamber}{HTML}{FEF3C7}
+\definecolor{keepoutedge}{HTML}{D97706}
+\definecolor{silkgray}{HTML}{334155}
+\definecolor{corebeige}{HTML}{F3E8D2}
+\definecolor{prepreglt}{HTML}{E2E8F0}
+\definecolor{pwrpurple}{HTML}{E9D5FF}
+
+\begin{document}
+\begin{tikzpicture}[
+    >=Stealth,
+    every node/.style={font=\scriptsize\sffamily},
+    pad/.style={draw=keepoutedge!85!black, fill=orange!25!yellow!35, circle, inner sep=0pt, minimum size=4.6pt, thick},
+    sqpad/.style={draw=keepoutedge!85!black, fill=orange!25!yellow!35, rectangle, inner sep=0pt, minimum size=4.8pt, thick},
+    ftrace/.style={draw=fcutrace, line width=1.6pt, line cap=round, line join=round},
+    btrace/.style={draw=fieldborder, line width=1.2pt, line cap=round},
+    bgndtrace/.style={draw=dgndborder, line width=1.2pt, line cap=round},
+    silk/.style={draw=silkgray, thick}
+]
+
+% =========================================================================
+% PANEL (a): LEVEL 1 REFERENCE PCB LAYOUT (50.0 mm x 30.0 mm, 2-LAYER)
+% Scale: 1 cm = 5 mm -> 10.0 cm x 6.0 cm
+% =========================================================================
+\node[font=\small\sffamily\bfseries, anchor=south west] at (0, 6.75)
+    {(a) Reference Level 1 PCB Layout (\qty{50.0}{mm} $\times$ \qty{30.0}{mm}, 2-Layer FR-4)};
+
+% Outer dimension arrows
+\draw[<->, thin, gray!75!black] (0, 6.32) -- (10.0, 6.32)
+    node[midway, fill=white, inner sep=2pt, font=\scriptsize\sffamily] {\qty{50.0}{mm} Board Width (\texttt{Edge.Cuts})};
+\draw[<->, thin, gray!75!black] (-0.38, 0) -- (-0.38, 6.0)
+    node[midway, sloped, fill=white, inner sep=2pt, font=\scriptsize\sffamily] {\qty{30.0}{mm} Height};
+
+% Board Edge.Cuts outline
+\draw[draw=black, very thick, fill=gray!5] (0, 0) rectangle (10.0, 6.0);
+
+% B.Cu Split Copper Pours
+\fill[fieldblue, draw=fieldborder, dashed, thin] (0.14, 0.14) rectangle (4.52, 5.86);
+\node[font=\tiny\sffamily\bfseries, text=fieldborder, anchor=south west] at (0.24, 0.22)
+    {\texttt{B.Cu} Pour: \texttt{FIELD\_GND}};
+
+\fill[dgndgreen, draw=dgndborder, dashed, thin] (5.48, 0.14) rectangle (9.86, 5.86);
+\node[font=\tiny\sffamily\bfseries, text=dgndborder, anchor=south east] at (9.76, 0.22)
+    {\texttt{B.Cu} Pour: \texttt{DGND}};
+
+% Central Isolation Keepout Corridor (No Copper / No Tracks)
+\fill[keepoutamber, opacity=0.85] (4.52, 0.14) rectangle (5.48, 5.86);
+\draw[pattern=north east lines, pattern color=keepoutedge!55, draw=keepoutedge, dashed, thick]
+    (4.52, 0.14) rectangle (5.48, 5.86);
+% Optional Level 2/3 Milled Slot indicator
+\draw[draw=black!65, densely dotted, thick] (4.86, 0.45) rectangle (5.14, 5.55);
+\node[fill=white, fill opacity=0.92, text opacity=1, draw=keepoutedge, rounded corners=1.5pt,
+      font=\tiny\sffamily\bfseries, text=keepoutedge!85!black, align=center, inner sep=2pt]
+      at (5.00, 0.92) {Keepout $\ge\qty{3.0}{mm}$\\(No Cu / Tracks)};
+\node[fill=white, fill opacity=0.9, text opacity=1, font=\tiny\sffamily, text=black!80, align=center, inner sep=1.5pt]
+      at (5.00, 5.38) {Opt. \qty{1.5}{mm} Slot\\(Level 2/3)};
+
+% -------------------------------------------------------------------------
+% Top-Layer F.Cu Signal Traces (Drawn BEFORE pads so pads sit cleanly on top)
+% -------------------------------------------------------------------------
+% J101(1) -> R101(left)
+\draw[ftrace] (0.75, 3.70) -- (0.75, 4.95) -- (1.45, 4.95);
+% R101(right) -> N_FILT -> R102(top), C101(+), D101(K)
+\draw[ftrace] (2.55, 4.95) -- (3.62, 4.95);
+\draw[ftrace] (2.82, 4.95) -- (2.82, 4.22) -- (2.05, 4.22) -- (2.05, 3.60);
+\draw[ftrace] (2.82, 4.22) -- (3.00, 4.22) -- (3.00, 3.60);
+% R102(bot) -> U101 Pin 1
+\draw[ftrace] (3.62, 3.60) -- (4.24, 3.60);
+
+% Logic-side F.Cu traces (zero crossings, shifted R103/R104 left for clean labels)
+% VCC_5V: J102(top) -> R103(top) -> U101 Pin 5 (C)
+\draw[ftrace] (9.25, 3.85) -- (8.10, 3.85) -- (8.10, 4.85) -- (6.16, 4.85) -- (6.16, 3.00) -- (5.76, 3.00);
+% DI_MCU_0: U101 Pin 4 (E) -> R103(bot) -> R104(top) -> J102(mid)
+\draw[ftrace] (5.76, 2.40) -- (6.65, 2.40) -- (6.65, 3.45);
+\draw[ftrace] (6.65, 3.00) -- (9.25, 3.00);
+
+% B.Cu ground thermal-relief links to split pours
+\draw[btrace] (0.50, 2.15) -- (1.00, 2.15) (0.75, 1.90) -- (0.75, 2.40);
+\draw[btrace] (1.82, 2.30) -- (2.28, 2.30) (2.05, 2.07) -- (2.05, 2.53);
+\draw[btrace] (2.77, 2.25) -- (3.23, 2.25) (3.00, 2.02) -- (3.00, 2.48);
+\draw[btrace] (4.02, 3.00) -- (4.46, 3.00) (4.24, 2.78) -- (4.24, 3.22);
+
+\draw[bgndtrace] (7.12, 1.65) -- (7.58, 1.65) (7.35, 1.42) -- (7.35, 1.88);
+\draw[bgndtrace] (9.00, 2.15) -- (9.50, 2.15) (9.25, 1.90) -- (9.25, 2.40);
+
+% -------------------------------------------------------------------------
+% Component Footprints & Silkscreen Outlines
+% -------------------------------------------------------------------------
+% J101 Screw Terminal (2-pin, left edge)
+\draw[silk, fill=white!90!gray] (0.28, 1.55) rectangle (1.22, 4.30);
+\node[sqpad] (J101_1) at (0.75, 3.70) {};
+\node[pad]   (J101_2) at (0.75, 2.15) {};
+\node[font=\tiny\sffamily\bfseries, anchor=south] at (0.75, 4.34) {\texttt{J101}};
+\node[font=\tiny\sffamily, anchor=west] at (0.88, 3.70) {\tiny$+$};
+\node[font=\tiny\sffamily, anchor=west] at (0.88, 2.15) {\tiny$-$};
+
+% R101 (2.7 kOhm horizontal axial)
+\draw[silk, fill=white] (1.68, 4.74) rectangle (2.32, 5.16);
+\node[pad] (R101_1) at (1.45, 4.95) {};
+\node[pad] (R101_2) at (2.55, 4.95) {};
+\draw[silk] (1.45, 4.95) -- (1.68, 4.95) (2.32, 4.95) -- (2.55, 4.95);
+\node[font=\tiny\sffamily\bfseries, anchor=south] at (2.00, 5.18) {$R_{101}$ \qty{2.7}{k\Omega}};
+
+% C101 (10 uF / 50 V radial electrolytic)
+\draw[silk, fill=white] (2.05, 2.95) circle (0.50);
+\node[sqpad] (C101_1) at (2.05, 3.60) {};
+\node[pad]   (C101_2) at (2.05, 2.30) {};
+\draw[silk] (2.05, 3.60) -- (2.05, 3.45) (2.05, 2.45) -- (2.05, 2.30);
+\node[font=\tiny\sffamily\bfseries, anchor=east] at (1.92, 3.62) {$+$};
+\node[font=\tiny\sffamily\bfseries, align=center] at (2.05, 2.95) {$C_{101}$\\\qty{10}{\mu F}};
+\node[font=\tiny\sffamily, anchor=north] at (2.05, 1.98) {($\ge\qty{50}{V}$)};
+
+% D101 (1N4007 antiparallel diode)
+\draw[silk, fill=white] (2.83, 2.52) rectangle (3.17, 3.32);
+\fill[silkgray] (2.83, 3.16) rectangle (3.17, 3.32); % Cathode band
+\node[sqpad] (D101_K) at (3.00, 3.60) {};
+\node[pad]   (D101_A) at (3.00, 2.25) {};
+\draw[silk] (3.00, 3.60) -- (3.00, 3.32) (3.00, 2.52) -- (3.00, 2.25);
+\node[font=\tiny\sffamily\bfseries, anchor=north] at (3.00, 1.98) {$D_{101}$};
+
+% R102 (2.0 kOhm vertical axial)
+\draw[silk, fill=white] (3.42, 3.92) rectangle (3.82, 4.62);
+\node[pad] (R102_1) at (3.62, 4.95) {};
+\node[pad] (R102_2) at (3.62, 3.60) {};
+\draw[silk] (3.62, 4.95) -- (3.62, 4.62) (3.62, 3.92) -- (3.62, 3.60);
+\node[font=\tiny\sffamily\bfseries, anchor=south] at (3.56, 5.08) {$R_{102}$ \qty{2.0}{k\Omega}};
+
+% Net label N_FILT
+\node[font=\tiny\sffamily, fill=fieldblue, inner sep=1pt, text=fcutrace] at (2.68, 4.46) {\texttt{N\_FILT}};
+
+% U101 (4N25 DIP-6 spanning central barrier)
+\draw[silk, fill=white, fill opacity=0.92] (4.06, 2.02) rectangle (5.94, 3.98);
+% DIP-6 notch & Pin-1 dot
+\draw[silk] (4.84, 3.98) arc[start angle=180, end angle=360, radius=0.16];
+\fill[silkgray] (4.46, 3.76) circle (1.5pt);
+\node[sqpad] (U1) at (4.24, 3.60) {};
+\node[pad]   (U2) at (4.24, 3.00) {};
+\node[pad]   (U3) at (4.24, 2.40) {};
+\node[pad]   (U4) at (5.76, 2.40) {};
+\node[pad]   (U5) at (5.76, 3.00) {};
+\node[pad]   (U6) at (5.76, 3.60) {};
+\node[font=\tiny\sffamily, anchor=west] at (4.35, 3.60) {1};
+\node[font=\tiny\sffamily, anchor=west] at (4.35, 3.00) {2};
+\node[font=\tiny\sffamily, anchor=west] at (4.35, 2.40) {3};
+\node[font=\tiny\sffamily, anchor=east] at (5.65, 2.40) {4};
+\node[font=\tiny\sffamily, anchor=east] at (5.65, 3.00) {5};
+\node[font=\tiny\sffamily, anchor=east] at (5.65, 3.60) {6};
+\node[font=\tiny\sffamily\bfseries, align=center] at (5.00, 2.98) {$U_{101}$\\\texttt{4N25}};
+
+% R103 (16 kOhm vertical axial)
+\draw[silk, fill=white] (6.45, 3.78) rectangle (6.85, 4.52);
+\node[pad] (R103_1) at (6.65, 4.85) {};
+\node[pad] (R103_2) at (6.65, 3.45) {};
+\draw[silk] (6.65, 4.85) -- (6.65, 4.52) (6.65, 3.78) -- (6.65, 3.45);
+\node[font=\tiny\sffamily\bfseries, anchor=south] at (6.65, 5.02) {$R_{103}$ \qty{16}{k\Omega}};
+
+% R104 (1.5 kOhm vertical axial)
+\draw[silk, fill=white] (7.15, 1.98) rectangle (7.55, 2.68);
+\node[pad] (R104_1) at (7.35, 3.00) {};
+\node[pad] (R104_2) at (7.35, 1.65) {};
+\draw[silk] (7.35, 3.00) -- (7.35, 2.68) (7.35, 1.98) -- (7.35, 1.65);
+\node[font=\tiny\sffamily\bfseries, anchor=north] at (7.35, 1.38) {$R_{104}$ \qty{1.5}{k\Omega}};
+
+% J102 (3-pin header, right edge)
+\draw[silk, fill=white!90!gray] (8.88, 1.72) rectangle (9.62, 4.28);
+\node[sqpad] (J102_1) at (9.25, 3.85) {};
+\node[pad]   (J102_2) at (9.25, 3.00) {};
+\node[pad]   (J102_3) at (9.25, 2.15) {};
+\node[font=\tiny\sffamily\bfseries, anchor=south] at (9.25, 4.34) {\texttt{J102}};
+\node[font=\tiny\sffamily, anchor=east, fill=dgndgreen, inner sep=1pt] at (8.80, 3.85) {\texttt{VCC\_5V}};
+\node[font=\tiny\sffamily, anchor=east, fill=dgndgreen, inner sep=1pt] at (8.80, 3.00) {\texttt{DI\_MCU\_0}};
+\node[font=\tiny\sffamily, anchor=east, fill=dgndgreen, inner sep=1pt] at (8.80, 2.15) {\texttt{DGND}};
+
+% Compact Legend below Panel (a)
+\draw[draw=gray!45, rounded corners=2pt, fill=gray!4] (0, -0.78) rectangle (10.0, -0.22);
+\draw[ftrace] (0.25, -0.50) -- (0.75, -0.50);
+\node[anchor=west, font=\tiny\sffamily] at (0.82, -0.50) {\texttt{F.Cu} ($\ge\qty{0.50}{mm}$)};
+\fill[fieldblue, draw=fieldborder, thin] (2.75, -0.62) rectangle (3.15, -0.38);
+\node[anchor=west, font=\tiny\sffamily] at (3.22, -0.50) {\texttt{B.Cu} \texttt{FIELD\_GND}};
+\fill[dgndgreen, draw=dgndborder, thin] (5.15, -0.62) rectangle (5.55, -0.38);
+\node[anchor=west, font=\tiny\sffamily] at (5.62, -0.50) {\texttt{B.Cu} \texttt{DGND}};
+\fill[keepoutamber, draw=keepoutedge, dashed, thin] (7.25, -0.62) rectangle (7.65, -0.38);
+\node[anchor=west, font=\tiny\sffamily] at (7.72, -0.50) {Keepout (No Cu)};
+
+% =========================================================================
+% PANEL (b): LAYER STACKUP CROSS-SECTIONS (LEVEL 1 vs LEVEL 3)
+% =========================================================================
+\node[font=\small\sffamily\bfseries, anchor=south west] at (10.95, 6.75)
+    {(b) PCB Stackup Progression (\qty{1.6}{mm} FR-4)};
+
+% --- Stackup 1: Level 1 (2-Layer FR-4) ---
+\node[font=\scriptsize\sffamily\bfseries, text=black, anchor=west] at (10.95, 6.08)
+    {Level 1: 2-Layer Student Lab PCB};
+
+% L1 F.Cu
+\fill[fcutrace!20, draw=fcutrace, thick] (10.95, 5.45) rectangle (18.25, 5.82);
+\node[font=\tiny\sffamily\bfseries, text=fcutrace!85!black] at (14.60, 5.635)
+    {\texttt{L1 (F.Cu)}: Signal Traces ($\ge\qty{0.50}{mm}$) \& THT Solder Pads};
+
+% FR-4 Core
+\fill[corebeige, draw=gray!70!black] (10.95, 4.45) rectangle (18.25, 5.45);
+\node[font=\tiny\sffamily, text=black!80, align=center] at (14.60, 4.95)
+    {FR-4 Dielectric Core ($\approx\qty{1.5}{mm}$, $T_g \ge \qty{130}{\celsius}$)};
+
+% L2 B.Cu Split Ground Planes
+\fill[fieldblue, draw=fieldborder, thick] (10.95, 4.05) rectangle (14.00, 4.45);
+\node[font=\tiny\sffamily\bfseries, text=fieldborder] at (12.48, 4.25) {\texttt{L2}: \texttt{FIELD\_GND}};
+\fill[keepoutamber, draw=keepoutedge, dashed, thick] (14.00, 4.05) rectangle (15.20, 4.45);
+\node[font=\tiny\sffamily\bfseries, text=keepoutedge!85!black] at (14.60, 4.25) {$\ge\qty{3}{mm}$};
+\fill[dgndgreen, draw=dgndborder, thick] (15.20, 4.05) rectangle (18.25, 4.45);
+\node[font=\tiny\sffamily\bfseries, text=dgndborder] at (16.72, 4.25) {\texttt{L2}: \texttt{DGND}};
+
+% --- Stackup 2: Level 3 (4-Layer Industrial PLC) ---
+\node[font=\scriptsize\sffamily\bfseries, text=black, anchor=west] at (10.95, 3.28)
+    {Level 3: 4-Layer IPC-2221A Industrial PLC Module};
+
+% L1 F.Cu (Split Field | ISO1211 | Logic)
+\fill[fcutrace!18, draw=fcutrace, thick] (10.95, 2.68) rectangle (14.00, 3.04);
+\node[font=\tiny\sffamily\bfseries, text=fcutrace!85!black] at (12.48, 2.86) {\texttt{L1}: \texttt{SMC} TVS, \texttt{MELF}};
+\fill[keepoutamber, draw=keepoutedge, dashed, thick] (14.00, 2.68) rectangle (15.20, 3.04);
+\node[font=\tiny\sffamily\bfseries, text=keepoutedge!85!black] at (14.60, 2.86) {\texttt{ISO1211}};
+\fill[fcutrace!18, draw=fcutrace, thick] (15.20, 2.68) rectangle (18.25, 3.04);
+\node[font=\tiny\sffamily\bfseries, text=fcutrace!85!black] at (16.72, 2.86) {\texttt{L1}: Logic Signals};
+
+% Prepreg 1
+\fill[prepreglt, draw=gray!70] (10.95, 2.38) rectangle (18.25, 2.68);
+\node[font=\tiny\sffamily, text=black!75, anchor=west] at (11.10, 2.53) {Prepreg ($\approx\qty{0.18}{mm}$)};
+\node[font=\tiny\sffamily, text=black!75, anchor=east] at (18.10, 2.53) {Prepreg ($\approx\qty{0.18}{mm}$)};
+
+% L2 In1.Cu Solid Split Ground Planes
+\fill[fieldblue, draw=fieldborder, thick] (10.95, 2.00) rectangle (14.00, 2.38);
+\node[font=\tiny\sffamily\bfseries, text=fieldborder] at (12.48, 2.19) {\texttt{L2}: Solid \texttt{FIELD\_GND}};
+\fill[white, draw=black, thick] (14.00, 2.00) rectangle (15.20, 2.38);
+\fill[dgndgreen, draw=dgndborder, thick] (15.20, 2.00) rectangle (18.25, 2.38);
+\node[font=\tiny\sffamily\bfseries, text=dgndborder] at (16.72, 2.19) {\texttt{L2}: Solid \texttt{DGND}};
+
+% Core
+\fill[corebeige, draw=gray!70!black] (10.95, 1.38) rectangle (18.25, 2.00);
+\node[font=\tiny\sffamily, text=black!80, anchor=west] at (11.10, 1.69) {FR-4 Core ($\approx\qty{1.0}{mm}$)};
+\node[font=\tiny\sffamily, text=black!80, anchor=east] at (18.10, 1.69) {$T_g \ge \qty{170}{\celsius}$};
+
+% L3 In2.Cu Split Power Planes
+\fill[keepoutamber, draw=keepoutedge, thick] (10.95, 1.00) rectangle (14.00, 1.38);
+\node[font=\tiny\sffamily\bfseries, text=keepoutedge!85!black] at (12.48, 1.19) {\texttt{L3}: \texttt{VFIELD\_24V}};
+\fill[keepoutamber!35, draw=keepoutedge, dashed, thick] (14.00, 1.00) rectangle (15.20, 1.38);
+\fill[pwrpurple, draw=purple!70!black, thick] (15.20, 1.00) rectangle (18.25, 1.38);
+\node[font=\tiny\sffamily\bfseries, text=purple!80!black] at (16.72, 1.19) {\texttt{L3}: \texttt{VCC\_3V3/5V}};
+
+% Prepreg 2
+\fill[prepreglt, draw=gray!70] (10.95, 0.70) rectangle (18.25, 1.00);
+\node[font=\tiny\sffamily, text=black!75, anchor=west] at (11.10, 0.85) {Prepreg ($\approx\qty{0.18}{mm}$)};
+\node[font=\tiny\sffamily, text=black!75, anchor=east] at (18.10, 0.85) {Prepreg ($\approx\qty{0.18}{mm}$)};
+
+% L4 B.Cu Bottom Signal + EARTH_PE Chassis Shield
+\fill[gray!18, draw=gray!80!black, thick] (10.95, 0.28) rectangle (14.00, 0.70);
+\node[font=\tiny\sffamily\bfseries, text=black!85] at (12.48, 0.49) {\texttt{L4}: Field Traces};
+\fill[keepoutamber!35, draw=keepoutedge, dashed, thick] (14.00, 0.28) rectangle (15.20, 0.70);
+\fill[gray!18, draw=gray!80!black, thick] (15.20, 0.28) rectangle (18.25, 0.70);
+\node[font=\tiny\sffamily\bfseries, text=black!85] at (16.72, 0.49) {\texttt{L4}: \texttt{EARTH\_PE} Shield};
+
+% Continuous Milled Slot / Keepout Window through internal layers (cleanly labeled inside center gap)
+\fill[white, draw=black!80, densely dashed, thick] (14.12, 0.26) rectangle (15.08, 2.66);
+\node[fill=white, text=keepoutedge!85!black, font=\tiny\sffamily\bfseries, align=center, inner sep=1pt]
+    at (14.60, 1.56) {Milled\\Slot\\\qty{1.5}{mm}};
+
+\node[font=\tiny\sffamily\bfseries, text=keepoutedge!85!black, align=center] at (14.60, -0.50)
+    {\qty{1.5}{mm} Milled Slot + $\ge\qty{4.0}{mm}$ Keepout ($\ge\qty{4.24}{kV_{pk}}$); \texttt{EARTH\_PE} via \qty{100}{nF}/\qty{2}{kV} $\parallel$ \qty{1}{M\Omega}};
+
+\end{tikzpicture}
+\end{document}

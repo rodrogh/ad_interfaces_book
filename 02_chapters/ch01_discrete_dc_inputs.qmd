@@ -1,0 +1,289 @@
+# Isolated Discrete DC Inputs ($\qty{24}{V}$ DC to Logic) {#sec-ch01}
+
+## Industrial Context & Governing Standard Requirements {#sec-ch01-context}
+
+On an industrial packaging or assembly line, a $\qty{24}{V}$ DC inductive proximity sensor or mechanical limit switch routinely operates $\qty{30}{m}$ away from the Programmable Logic Controller (PLC) cabinet while sharing cable trays with $\qty{480}{V}$ variable-frequency drive feeders and inductive contactor coils. Connecting that field conductor directly to a $\qty{3.3}{V}$ or $\qty{5.0}{V}$ microcontroller GPIO pin through a naive resistive voltage divider fails catastrophically under plant conditions. High motor return currents elevate the remote sensor reference several volts above the controller digital ground (`DGND`), injecting destructive fault currents through internal ESD clamp diodes while mechanical contacts chatter for $\qty{5}{ms}$–$\qty{15}{ms}$ and parallel mains feeders capacitively couple $\qty{60}{Hz}$ hum. Specifically, solid-state two-wire proximity sensors also draw a continuous holding current ($\qty{1.5}{mA}$–$\qty{6}{mA}$) even when logically `OFF`, whereas field technicians frequently swap `VFIELD_24V` and `FIELD_GND` during commissioning and destroy unprotected optocoupler IR LEDs rated for only $\qty{5}{V}$–$\qty{6}{V}$ reverse breakdown.
+
+However, a reliable discrete input stage cannot simply attenuate $\qty{24}{V}$ into CMOS logic levels; it must preserve galvanic domain separation while classifying noisy field signals according to standardized sensor wiring. Per IEC 60947-5-2, industrial discrete sensors are divided into **PNP (*sourcing*)** outputs—which switch the positive $\qty{24}{V}$ supply onto the black `NO` signal wire—and **NPN (*sinking*)** outputs, which pull the signal lead down to `FIELD_GND` (`0 V`). Standardized 3- and 4-wire sensor harnesses follow **Brown** (`+24 V`), **Blue** (`0 V` / `FIELD_GND`), **Black** (`NO` output), and **White** (`NC` output). Therefore, this chapter designs, simulates, and translates onto a manufacturable PCB a **sinking PLC discrete input interface** referenced to `FIELD_GND` for PNP sourcing sensors and mechanical contacts.
+
+### IEC 61131-2 Digital Input Voltage Zones
+
+Rather than allowing an arbitrary switching point, **IEC 61131-2** [@iec61131_2] partitions the $\qty{24}{V}$ DC field range into three mandatory behavioral bands, summarized in @tbl-ch01-iec-zones. Any field voltage from $\qty{-3}{V}$ up to $V_{\text{IEC},0,\max} = \qty{5.0}{V}$ must be interpreted unconditionally as Logic `0` (`OFF`), whereas any input from $V_{\text{IEC},1,\min}$ ($\qty{15.0}{V}$ for Type 1, or $\qty{11.0}{V}$ for Types 2 and 3) up to $\qty{30.0}{V}$ must register unconditionally as Logic `1` (`ON`). Between those boundaries lies an indeterminate transition region where hardware filtering and hysteresis are essential so slow edges or contact bounce never induce false toggles. Notice the thermal significance of **Type 3** versus legacy **Type 2** inputs in @tbl-ch01-iec-zones: capping steady-state sink current near $\qty{2}{mA}$–$\qty{2.5}{mA}$ instead of $\qty{6}{mA}$–$\qty{15}{mA}$ cuts per-channel input dissipation by more than $80\%$ across dense 16- and 32-channel PLC cards.
+
+| IEC 61131-2 Class | Logic `0` (`OFF`) | Indeterminate Band | Logic `1` (`ON`) | Min ON Current | Max OFF Current | Typical Field Device |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Type 1** | $\qty{-3}{V}$ to $\qty{5}{V}$ | $\qty{5}{V}$ to $\qty{15}{V}$ | $\qty{15}{V}$ to $\qty{30}{V}$ | $\qty{2.0}{mA}$ ($\qty{15}{V}$) | $\qty{0.5}{mA}$ | Mechanical contacts & relays |
+| **Type 2** | $\qty{-3}{V}$ to $\qty{5}{V}$ | $\qty{5}{V}$ to $\qty{11}{V}$ | $\qty{11}{V}$ to $\qty{30}{V}$ | $\qty{6.0}{mA}$ ($\qty{11}{V}$) | $\qty{2.0}{mA}$ | Legacy 2-wire proximity sensors |
+| **Type 3** | $\qty{-3}{V}$ to $\qty{5}{V}$ | $\qty{5}{V}$ to $\qty{11}{V}$ | $\qty{11}{V}$ to $\qty{30}{V}$ | $\qty{2.0}{mA}$ ($\qty{11}{V}$) | $\qty{1.5}{mA}$ | Modern low-power 2/3-wire sensors |
+
+: IEC 61131-2 digital input specifications for $\qty{24}{V}$ DC sinking inputs [@iec61131_2]. {#tbl-ch01-iec-zones}
+
+### Microcontroller GPIO Threshold Conditioning Requirement
+
+On the isolated logic domain, a microcontroller (`ATmega328P` at $\qty{5.0}{V}$ or `ESP32` at $\qty{3.3}{V}$) samples `DI_MCU_0` through an internal tri-state input buffer, ESD clamping diodes, and a mild Schmitt-trigger stage. Datasheet worst-case CMOS limits enforce wide validity guardbands ($V_{IL,\max} = 0.3\,V_{CC} = \qty{1.5}{V}$ and $V_{IH,\min} = 0.6\,V_{CC} = \qty{3.0}{V}$ at $V_{CC} = \qty{5.0}{V}$). In contrast, slow bench voltage sweeps on an individual physical pin frequently exhibit an artificially narrow switching window. Across the 2026 laboratory cohort, `ESP32` ($\qty{3.3}{V}$) pins measured transitions as tight as $\qty{1.50}{V}$–$\qty{1.52}{V}$ ($\qty{20}{mV}$ wide) up to $\qty{1.12}{V}$–$\qty{1.82}{V}$, while `Arduino Uno` (`ATmega328P`, $\qty{5.0}{V}$) pins clustered around $\qty{2.25}{V}$–$\qty{2.46}{V}$, $\qty{2.40}{V}$–$\qty{2.50}{V}$ ($\qty{100}{mV}$), and $\qty{2.30}{V}$–$\qty{2.50}{V}$ ($\qty{200}{mV}$). Targeting datasheet CMOS guardbands ($V_{IL,\max}, V_{IH,\min}$) rather than these fragile bench edges—and carefully distinguishing the descending `LOW` limit ($V_{IL,\max}$) from the ascending `HIGH` limit ($V_{IH,\min}$)—is therefore mandatory for lot and temperature margin.
+
+The central design problem of this chapter is consequently **domain translation**. Specifically, we must map the industrial Type 1 boundaries ($\qty{5.0}{V}$ Logic `0` ceiling and $\qty{15.0}{V}$ Logic `1` floor) across a galvanic barrier so the conditioned output node `DI_MCU_0` satisfies $V_{\text{out,low}} \le V_{IL,\max}$ at $V_{\text{FIELD}} = \qty{5.0}{V}$ and $V_{\text{out,high}} \ge V_{IH,\min}$ at $V_{\text{FIELD}} = \qty{15.0}{V}$, while climbing monotonically through the indeterminate band.
+
+## Circuit Architecture & Component Parameters {#sec-ch01-circuit}
+
+@fig-ch01-complete-circuit presents the complete opto-isolated discrete DC input architecture synthesized in this chapter, using the `1xx` Chapter 1 component namespace and matching netlist `ch01_dc_input.cir` identically. Field power enters at the left on `VFIELD_24V` referenced to `FIELD_GND`, passes through a split passive RC debounce filter ($R_{101}, C_{101}$) and current-limiting resistor ($R_{102}$), and drives optocoupler $U_{101}$ (`4N25`) across a reinforced galvanic barrier (`>= 1.5 kVrms`). On the isolated logic domain referenced to `DGND`, the phototransistor feeds a non-inverting emitter-injected divider ($R_{103}, R_{104}$) biased from `VCC_5V`.
+
+![Complete opto-isolated $\qty{24}{V}$ DC discrete input schematic showing the field domain (`FIELD_GND`), the $\qty{5.89}{Hz}$ RC debounce filter ($R_{101}, C_{101}$), antiparallel protection diode $D_{101}$, the vertical dashed galvanic isolation barrier across `4N25` ($U_{101}$), and the non-inverting emitter-injected Thévenin divider ($R_{103}, R_{104}$) driving `DI_MCU_0` referenced to `DGND`.](../01_circuits/figures/ch01_complete_dc_interface){#fig-ch01-complete-circuit width="96%"}
+
+### Field-Side Conditioning & Galvanic Isolation Stage
+
+Splitting the total series field resistance $R_T = R_{101} + R_{102} = \qty{4.7}{k\Omega}$ between filter resistor $R_{101} = \qty{2.7}{k\Omega}$ and LED limiter $R_{102} = \qty{2.0}{k\Omega}$ accomplishes two tasks without extra active parts. First, shunt capacitor $C_{101} = \qty{10}{\mu F}$ (rated $\ge \qty{50}{V}$, providing $2\times$ voltage derating above $\qty{24}{V}$ nominal) forms a $\qty{5.89}{Hz}$ passive low-pass filter at node `N_FILT` to integrate out mechanical switch bounce and $\qty{60}{Hz}$ capacitive cable hum. Second, $R_{102}$ completes the current-limiting path so steady-state LED forward current stays below $\qty{5.0}{mA}$ at $\qty{24}{V}$, preserving linear Current Transfer Ratio ($\mathrm{CTR}$) behavior and extending emitter lifetime.
+
+Under accidental reversed field polarity ($V_{\text{FIELD}} < \qty{0}{V}$), an unprotected IR LED would break down permanently near $-\qty{5.0}{V}$. Therefore, general-purpose rectifier diode $D_{101}$ (`1N4007`, $V_{\text{RRM}} = \qty{1000}{V}$, $I_F = \qty{1.0}{A}$) is connected antiparallel between `N_FILT` and `FIELD_GND`, clamping reverse voltage across $U_{101\text{A}}$ and polarized capacitor $C_{101}$ to $-\qty{0.7}{V}$ while $R_{101}$ limits reverse fault current to $\approx \qty{8.6}{mA}$ at $-\qty{24}{V}$. Across the barrier, optocoupler $U_{101}$ transfers the binary state optically; @tbl-ch01-opto-params contrasts the datasheet parameters of the laboratory `4N25`, the accessible SMD `PC817C`, and the full industrial `ISO1211` isolator covered in @sec-ch01-pcb.
+
+| Parameter | Symbol | `4N25` (Lab DIP-6) | `PC817C` (Accessible SMD) | `ISO1211` (Industrial PLC) | Design Impact |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Isolation withstand | $V_{\text{ISO}}$ | $\qty{5.0}{kV_{\text{rms}}}$ (UL) / $\qty{1.5}{kV_{\text{rms}}}$ | $\qty{5.0}{kV_{\text{rms}}}$ | $\qty{4.24}{kV_{\text{pk}}}$ (Reinforced) | Prevents field-to-MCU breakdown |
+| LED forward drop | $V_F$ | $\qty{1.3}{V}$ typ ($\qty{1.13}{V}$ @ $\qty{5}{mA}$) | $\qty{1.2}{V}$ typ ($\qty{1.4}{V}$ max) | Active constant-current sink | Shifts input turn-on knee |
+| LED reverse max | $V_{R,\max}$ | $\qty{5.0}{V}$ | $\qty{6.0}{V}$ | Integrated $\pm\qty{60}{V}$ tolerant | Requires $D_{101}$ if unprotected |
+| Current Transfer Ratio | $\mathrm{CTR}$ | $\qty{20}{\%}$ min, $\qty{50}{\%}$ typ ($\qty{10}{mA}$) | $\qty{200}{\%}$–$\qty{400}{\%}$ (`C` bin) | Fixed digital isolation | Governs $I_C$ spread & drift |
+| Saturation drop | $V_{CE(\text{sat})}$ | $\qty{0.2}{V}$ typ ($\qty{0.5}{V}$ max) | $\qty{0.1}{V}$–$\qty{0.2}{V}$ | Push-pull CMOS output | Caps max high-level output |
+| Switching speed | $t_r / t_f$ | $\qty{2}{\mu s}$ / $\qty{2}{\mu s}$ | $\qty{4}{\mu s}$ / $\qty{3}{\mu s}$ | $\qty{150}{ns}$ ($\qty{4}{Mbps}$) | Limits high-speed counter rate |
+
+: Key datasheet parameters comparing student laboratory (`4N25`), accessible SMD (`PC817C`), and full industrial PLC (`ISO1211`) isolation devices. {#tbl-ch01-opto-params}
+
+### Logic-Side Topologies: Collector Pull-Up vs. Emitter-Injected Thévenin Divider
+
+Two phototransistor output stages appear in practice, yet only one satisfies two independent IEC threshold targets cleanly. In an **inverting collector pull-up stage** (Option 1), the emitter ties to `DGND` and a single pull-up resistor connects collector node `DI_MCU_0` to `VCC_5V`. That arrangement forces a `24 V` active sensor to pull the microcontroller pin `LOW` ($\approx \qty{0.2}{V}$), requiring firmware logic inversion; more critically, it offers only **one resistor degree of freedom**, making it mathematically impossible to simultaneously enforce arbitrary `LOW` and `HIGH` outputs at $\qty{5}{V}$ and $\qty{15}{V}$ without premature saturation.
+
+In contrast, the **non-inverting emitter-injected Thévenin divider** (Option 2, @fig-ch01-complete-circuit) ties collector pin 5 directly to `VCC_5V` and injects emitter current $I_C(V_{\text{FIELD}})$ into the midpoint `DI_MCU_0` of resistor pair $(R_{103}, R_{104})$. Raising $V_{\text{FIELD}}$ increases $I_C$ and monotonically raises `DI_MCU_0` (`0 V -> LOW`, `24 V -> HIGH`). More importantly, the two resistors provide **two independent degrees of freedom**—an open-circuit baseline offset $V_{\text{Th}}$ and an effective transimpedance slope $R_{\text{Th}}$—enabling an exact $2\times 2$ mapping of both IEC 61131-2 boundary voltages onto valid microcontroller thresholds.
+
+## Governing Equations & Analytical Solution via Thévenin's Theorem {#sec-ch01-equations}
+
+### Input Stage & $\qty{6}{Hz}$ RC Filter Sizing
+
+Before solving the isolated logic stage, we must establish the deterministic LED current $I_F$ delivered for any field voltage. Neglecting microampere reverse leakage through $D_{101}$, Kirchhoff's voltage law around the input loop gives the piecewise-linear LED forward current:
+
+$$
+I_F(V_{\text{FIELD}}) = \max\left(0,\; \frac{V_{\text{FIELD}} - V_F}{R_{101} + R_{102}}\right) = \max\left(0,\; \frac{V_{\text{FIELD}} - V_F}{R_T}\right)
+$${#eq-ch01-if}
+
+where $V_{\text{FIELD}}$ denotes the applied field terminal voltage, $V_F$ represents the optocoupler IR LED forward voltage drop, $R_{101}$ and $R_{102}$ are the filter and limiting resistors, and $R_T = R_{101} + R_{102}$ is their total series resistance. For $V_{\text{FIELD}} \le V_F$, the LED remains reverse- or zero-biased ($I_F = 0$), whereas above $V_F$, $I_F$ grows linearly with slope $1/R_T$.
+
+To extend emitter lifetime and keep the `4N25` inside its predictable linear $\mathrm{CTR}$ window at $\qty{24}{V}$ nominal, we enforce the conservative current bound $I_F(\qty{24}{V}) \le \qty{5.0}{mA}$, which fixes the minimum series resistance:
+
+$$
+R_T = R_{101} + R_{102} \ge \frac{\qty{24.0}{V} - V_F}{\qty{5.0}{mA}}
+$${#eq-ch01-rt}
+
+To filter out $\qty{5}{ms}$–$\qty{15}{ms}$ switch chatter and $\qty{60}{Hz}$ induced cable hum without sluggish PLC scan response, we specify a passive low-pass cutoff $f_c = \qty{6.0}{Hz}$ using commercial capacitor $C_{101} = \qty{10}{\mu F}$ ($\ge \qty{50}{V}$). Solving the first-order RC cutoff relation for $R_{101}$ yields:
+
+$$
+R_{101} = \frac{1}{2\pi f_c C_{101}} = \frac{1}{2\pi (\qty{6.0}{Hz})(\qty{10}{\mu F})} = \qty{2652.6}{\Omega} \;\xrightarrow{\text{E24}}\; \qty{2.7}{k\Omega}
+$${#eq-ch01-rfilt}
+
+where $f_c$ is the $-\qty{3}{dB}$ corner frequency before LED conduction loads `N_FILT`. Rounding to the nearest E24 value $R_{101} = \qty{2.7}{k\Omega}$ shifts the unloaded corner negligibly to $f_c = \qty{5.89}{Hz}$ ($\tau = \qty{27.0}{ms}$). Using the $\qty{25}{\celsius}$ `4N25` characteristic curve drop $V_F = \qty{1.13}{V}$ at $\qty{5}{mA}$ in @eq-ch01-rt gives $R_T \ge (\qty{24}{V} - \qty{1.13}{V})/\qty{5}{mA} = \qty{4574}{\Omega}$, so $R_{102} = \qty{4574}{\Omega} - \qty{2653}{\Omega} = \qty{1921}{\Omega}$, which snaps cleanly to E24 $R_{102} = \qty{2.0}{k\Omega}$ ($R_T = \qty{4.7}{k\Omega}$). Evaluating @eq-ch01-if across key IEC 61131-2 operating points confirms both current compliance and $2\times$ thermal derating even on standard $\qty{0.25}{W}$ resistors:
+
+- At $V_{\text{FIELD}} = \qty{5.0}{V}$ (`IEC Logic 0 max`): $I_F(\qty{5}{V}) = \qty{0.823}{mA}$
+- At $V_{\text{FIELD}} = \qty{11.0}{V}$ (`IEC Type 3 ON min`): $I_F(\qty{11}{V}) = \qty{2.10}{mA}$
+- At $V_{\text{FIELD}} = \qty{15.0}{V}$ (`IEC Type 1 ON min`): $I_F(\qty{15}{V}) = \qty{2.95}{mA}$
+- At $V_{\text{FIELD}} = \qty{24.0}{V}$ (`Nominal`): $I_F(\qty{24}{V}) = \qty{4.87}{mA} \le \qty{5.0}{mA}$
+- At $V_{\text{FIELD}} = \qty{30.0}{V}$ (`Continuous Max`): $I_F(\qty{30}{V}) = \qty{6.14}{mA}$, producing $P_{R101,\max} = I_F^2 R_{101} = \qty{0.102}{W}$ and $P_{R102,\max} = \qty{0.075}{W}$ (both $< \qty{0.125}{W}$).
+
+### Output Stage Thévenin Equivalent & $2\times 2$ Linear System
+
+Intuitively, whenever the phototransistor operates in its active region, it behaves as a field-controlled current source $I_C(V_{\text{FIELD}})$ injecting current into the divider midpoint `DI_MCU_0` (@fig-ch01-thevenin-reduction (a)). Looking back from node `DI_MCU_0` toward `DGND` with the current source removed, the network $\{V_{CC}, R_{103}, R_{104}\}$ collapses by Thévenin's theorem into a single voltage source $V_{\text{Th}}$ in series with an effective resistance $R_{\text{Th}}$ (@fig-ch01-thevenin-reduction (b)). The latter reduction exposes the circuit's exact algebraic structure: $V_{\text{Th}}$ fixes the zero-current floor when $V_{\text{FIELD}} = \qty{0}{V}$, while $R_{\text{Th}}$ sets the current-to-voltage transimpedance gain. Applying voltage division and parallel combination gives:
+
+$$
+V_{\text{Th}} = V_{CC}\frac{R_{104}}{R_{103} + R_{104}}, \qquad R_{\text{Th}} = R_{103} \parallel R_{104} = \frac{R_{103} R_{104}}{R_{103} + R_{104}}
+$${#eq-ch01-thevenin-def}
+
+where $V_{CC}$ denotes the isolated logic supply (`VCC_5V` or `VCC_3V3`), $R_{103}$ is the upper pull-up resistor to $V_{CC}$, and $R_{104}$ is the lower pull-down resistor to `DGND`. Notice that $0 < V_{\text{Th}} < V_{CC}$ holds automatically for any positive passive resistors, whereas $R_{\text{Th}}$ is always smaller than either individual resistor.
+
+![Thévenin transformation of the non-inverting emitter-injected output stage: (a) physical divider $\{V_{CC}, R_{103}, R_{104}\}$ excited by phototransistor emitter current $I_C(V_{\text{FIELD}})$ and (b) reduced single-loop Thévenin model yielding the affine output law $V_{\text{out}} = I_C R_{\text{Th}} + V_{\text{Th}}$ up to collector-emitter saturation.](../01_circuits/figures/ch01_thevenin_reduction){#fig-ch01-thevenin-reduction width="94%"}
+
+In the reduced single-loop model (@fig-ch01-thevenin-reduction (b)), current $I_C$ flows down through $R_{\text{Th}}$ into source $V_{\text{Th}}$, raising `DI_MCU_0` linearly until collector-emitter saturation limits the top excursion near $V_{CC}$:
+
+$$
+V_{\text{out}}(V_{\text{FIELD}}) = \min\Big(V_{CC} - V_{CE(\text{sat})},\;\; I_C(V_{\text{FIELD}})\,R_{\text{Th}} + V_{\text{Th}}\Big)
+$${#eq-ch01-vout}
+
+where $V_{\text{out}}$ is the conditioned node voltage `DI_MCU_0`, $I_C(V_{\text{FIELD}}) \approx \mathrm{CTR}\cdot I_F(V_{\text{FIELD}})$ is the active collector current, and $V_{CE(\text{sat})} \approx \qty{0.17}{V}$–$\qty{0.20}{V}$ is the phototransistor saturation drop. Enforcing the two IEC 61131-2 boundary targets—mapping $V_{\text{FIELD}} = \qty{5.0}{V} \mapsto (I_{C,\text{low}}, V_{\text{out,low}})$ in Logic `0` and $V_{\text{FIELD}} = \qty{15.0}{V} \mapsto (I_{C,\text{high}}, V_{\text{out,high}})$ in Logic `1`—produces a deterministic **$2\times 2$ linear system** in unknowns $(R_{\text{Th}}, V_{\text{Th}})$:
+
+$$
+\begin{bmatrix}
+I_{C,\text{low}} & 1 \\
+I_{C,\text{high}} & 1
+\end{bmatrix}
+\begin{bmatrix}
+R_{\text{Th}} \\
+V_{\text{Th}}
+\end{bmatrix}
+=
+\begin{bmatrix}
+V_{\text{out,low}} \\
+V_{\text{out,high}}
+\end{bmatrix}
+$${#eq-ch01-system}
+
+where $I_{C,\text{low}}$ and $I_{C,\text{high}}$ denote the collector currents at $\qty{5.0}{V}$ and $\qty{15.0}{V}$, respectively, and $(V_{\text{out,low}}, V_{\text{out,high}})$ are the target MCU voltages chosen inside $[0, V_{IL,\max}]$ and $[V_{IH,\min}, V_{CC} - V_{CE(\text{sat})}]$. Subtracting row 1 from row 2 solves @eq-ch01-system in closed form:
+
+$$
+R_{\text{Th}} = \frac{V_{\text{out,high}} - V_{\text{out,low}}}{I_{C,\text{high}} - I_{C,\text{low}}}, \qquad V_{\text{Th}} = V_{\text{out,low}} - I_{C,\text{low}}\,R_{\text{Th}}
+$${#eq-ch01-solve-th}
+
+Finally, inverting @eq-ch01-thevenin-def recovers the physical divider resistors $R_{103}$ and $R_{104}$ directly from $(R_{\text{Th}}, V_{\text{Th}})$:
+
+$$
+R_{103} = R_{\text{Th}}\,\frac{V_{CC}}{V_{\text{Th}}}, \qquad R_{104} = R_{\text{Th}}\,\frac{V_{CC}}{V_{CC} - V_{\text{Th}}}
+$${#eq-ch01-ra-rb}
+
+Notice the limiting behavior in @eq-ch01-ra-rb: as $V_{\text{Th}} \to 0$, $R_{103} \to \infty$ (open circuit), reducing the divider to a single pull-down resistor $R_{104} = R_{\text{Th}}$ whose fixed ratio locks $V_{\text{out,high}}/V_{\text{out,low}} = I_{C,\text{high}}/I_{C,\text{low}}$. Whenever the designer demands a sharper contrast between `HIGH` and `LOW` voltages than that natural current ratio, a passive divider ceases to exist physically.
+
+::: {.callout-important}
+### Physical Realizability Theorem ($0 < V_{\text{Th}} < V_{CC}$)
+Positive passive resistors $R_{103}, R_{104} > 0$ exist **if and only if** $0 < V_{\text{Th}} < V_{CC}$. Substituting @eq-ch01-solve-th into $V_{\text{Th}} > 0$ reveals the exact algebraic realizability constraint:
+$$
+\frac{V_{\text{out,low}}}{V_{\text{out,high}}} > \frac{I_{C,\text{low}}}{I_{C,\text{high}}}
+$${#eq-ch01-realizability}
+where $V_{\text{out,low}}/V_{\text{out,high}}$ is the desired output voltage contrast and $I_{C,\text{low}}/I_{C,\text{high}}$ is the field-to-collector current ratio across the two IEC thresholds. For our input stage ($I_F(\qty{5}{V}) = \qty{0.823}{mA}$, $I_F(\qty{15}{V}) = \qty{2.951}{mA}$), the natural current ratio is $I_{C,\text{low}}/I_{C,\text{high}} = 0.279$. Choosing $(V_{\text{out,low}}, V_{\text{out,high}}) = (\qty{1.30}{V}, \qty{3.60}{V})$ on a $\qty{5.0}{V}$ MCU gives $0.361 > 0.279$, guaranteeing realizable positive resistors. Conversely, demanding $V_{\text{out,low}} = \qty{0.50}{V}$ ($0.50/3.60 = 0.139 < 0.279$) drives $V_{\text{Th}} < 0$, which is **physically unrealizable** unless a series field LED or Zener diode lowers $I_{C,\text{low}}$ first.
+:::
+
+### Three Design Methodologies Compared (Numerical Synthesis)
+
+In laboratory and industrial workflows, engineers obtain $(V_F, I_C)$ through three progressively more accurate methodologies. To expose why nominal datasheet assumptions fail on the bench, we solve @eq-ch01-system for a $\qty{5.0}{V}$ CMOS microcontroller targeting $V_{\text{out,low}} = \qty{1.30}{V}$ at $\qty{5}{V}$ and $V_{\text{out,high}} = \qty{3.60}{V}$ at $\qty{15}{V}$, evaluated against a physical `4N25` whose unit-specific CTR is $\mathrm{CTR}_{\text{real}} = 80\%$ ($I_{C,\text{low}} = \qty{0.659}{mA}$, $I_{C,\text{high}} = \qty{2.361}{mA}$):
+
+1. **Methodology 1 (Datasheet Summary Tables)**: Uses tabular $V_F = \qty{1.30}{V}$ and nominal $\mathrm{CTR}_{\text{typ}} = 50\%$ (or $\mathrm{CTR}_{\min} = 20\%$). Solving @eq-ch01-solve-th and @eq-ch01-ra-rb yields $R_{\text{Th}} = \qty{2.09}{k\Omega}$, $V_{\text{Th}} = \qty{0.449}{V}$, $R_A = \qty{23.26}{k\Omega}$, and $R_B = \qty{2.29}{k\Omega}$ at $\mathrm{CTR}_{\text{typ}} = 50\%$. However, installing those resistors with the actual $80\%$-CTR device drives the $\qty{5}{V}$ output up to $V_{\text{out}}(\qty{5}{V}) = \qty{1.82}{V} > V_{IL,\max} = \qty{1.50}{V}$—failing the IEC Logic `0` specification.
+2. **Methodology 2 (Datasheet Curves at $\qty{25}{\celsius}$)**: Extracts $V_F = \qty{1.13}{V}$ from the $I_F$–$V_F$ curve and normalized CTR multipliers ($\mathrm{NCTR} \approx 0.45$ at $\qty{0.82}{mA}$ and $0.68$ at $\qty{2.95}{mA}$ relative to $\mathrm{CTR}_{\text{typ}} = 50\%$), producing $R_{\text{Th}} = \qty{2.74}{k\Omega}$, $V_{\text{Th}} = \qty{0.779}{V}$, $R_A = \qty{17.56}{k\Omega}$, and $R_B = \qty{3.24}{k\Omega}$. Although curve shaping captures low-current LED drop accurately, unmeasured lot-to-lot $\mathrm{CTR}$ variation still invalidates the $\qty{5}{V}$ Logic `0` margin on the physical $80\%$-CTR device.
+3. **Methodology 3 (Empirical-Analytical $I_{C,\text{sc}}$ Measurement)**: Assemble only the input stage, confirm $I_F(\qty{24}{V}) = \qty{4.87}{mA} \le \qty{5}{mA}$, and measure short-circuit collector current directly with an ammeter between `VCC_5V` and the emitter at $V_{\text{FIELD}} = \qty{5}{V}$ and $\qty{15}{V}$ ($I_{C,\text{sc}}(\qty{5}{V}) = \qty{0.659}{mA}$, $I_{C,\text{sc}}(\qty{15}{V}) = \qty{2.361}{mA}$). Substituting those bench currents into @eq-ch01-solve-th and @eq-ch01-ra-rb yields exact continuous resistances:
+
+$$
+R_{\text{Th}} = \frac{\qty{3.60}{V} - \qty{1.30}{V}}{\qty{2.361}{mA} - \qty{0.659}{mA}} = \qty{1351.3}{\Omega}, \qquad V_{\text{Th}} = \qty{1.30}{V} - (\qty{0.659}{mA})(\qty{1351.3}{\Omega}) = \qty{0.410}{V}
+$$
+
+$$
+R_{103,\text{exact}} = \qty{1351.3}{\Omega}\left(\frac{\qty{5.0}{V}}{\qty{0.410}{V}}\right) = \qty{16.48}{k\Omega}, \qquad R_{104,\text{exact}} = \qty{1351.3}{\Omega}\left(\frac{\qty{5.0}{V}}{\qty{5.0}{V} - \qty{0.410}{V}}\right) = \qty{1.47}{k\Omega}
+$$
+
+Snapping to commercial **E24 $1\%$ resistors** sets $R_{103} = \qty{16}{k\Omega}$ and $R_{104} = \qty{1.5}{k\Omega}$ ($V_{\text{Th,E24}} = \qty{0.429}{V}$, $R_{\text{Th,E24}} = \qty{1.371}{k\Omega}$), yielding analytical bench predictions of **$V_{\text{out}}(\qty{5}{V}) = \qty{1.33}{V} \le \qty{1.50}{V}$** and **$V_{\text{out}}(\qty{15}{V}) = \qty{3.67}{V} \ge \qty{3.00}{V}$**. For a $\qty{3.3}{V}$ `ESP32` targeting $(V_{\text{out,low}}, V_{\text{out,high}}) = (\qty{0.85}{V}, \qty{2.45}{V})$, the identical steps yield E24 resistors $R_A = \qty{13}{k\Omega}$ and $R_B = \qty{1.0}{k\Omega}$, as summarized across all methodologies in @tbl-ch01-methods.
+
+| Methodology / Target | $V_F$ Source | $\mathrm{CTR}$ Assumed | $R_{\text{Th}}$ ($\unit{\Omega}$) | $V_{\text{Th}}$ ($\unit{V}$) | Divider ($R_A$ / $R_B$) | Real $80\%$ Bench $V_{\text{out}}(\qty{5}{V})$ | Real $80\%$ Bench $V_{\text{out}}(\qty{15}{V})$ | IEC Verdict |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **M1 (Table, $\mathrm{CTR}_{\min}$)** | $\qty{1.30}{V}$ | $20\%$ | $\qty{5221}{\Omega}$ | $\qty{0.449}{V}$ | $\qty{58.1}{k\Omega}$ / $\qty{5.74}{k\Omega}$ | $\qty{3.89}{V}$ | $\qty{4.80}{V}$ (sat) | **FAIL** ($\qty{5}{V}$ reads `1`) |
+| **M1 (Table, $\mathrm{CTR}_{\text{typ}}$)** | $\qty{1.30}{V}$ | $50\%$ | $\qty{2088}{\Omega}$ | $\qty{0.449}{V}$ | $\qty{23.3}{k\Omega}$ / $\qty{2.29}{k\Omega}$ | $\qty{1.82}{V}$ | $\qty{4.80}{V}$ (sat) | **FAIL** ($> V_{IL,\max}$) |
+| **M2 (Curves @ $\qty{25}{\celsius}$)** | $\qty{1.13}{V}$ | $22.5\%$/$34\%$ | $\qty{2736}{\Omega}$ | $\qty{0.779}{V}$ | $\qty{17.6}{k\Omega}$ / $\qty{3.24}{k\Omega}$ | $\qty{2.58}{V}$ | $\qty{4.80}{V}$ (sat) | **FAIL** ($\qty{5}{V}$ reads `1`) |
+| **M3 ($\qty{5}{V}$ E24)** | $\qty{1.13}{V}$ | Measured $80\%$ | $\qty{1371}{\Omega}$ | $\qty{0.429}{V}$ | **$R_{103} = \qty{16}{k\Omega}$ / $R_{104} = \qty{1.5}{k\Omega}$** | **$\qty{1.33}{V}$** | **$\qty{3.67}{V}$** | **PASS** (both bands) |
+| **M3 ($\qty{3.3}{V}$ E24)** | $\qty{1.13}{V}$ | Measured $80\%$ | $\qty{929}{\Omega}$ | $\qty{0.236}{V}$ | $\qty{13}{k\Omega}$ / $\qty{1.0}{k\Omega}$ | **$\qty{0.85}{V}$** | **$\qty{2.43}{V}$** | **PASS** ($\qty{3.3}{V}$ CMOS) |
+
+: Comparison of Methodologies 1, 2, and 3 evaluated on a physical $80\%$-CTR `4N25` interface. {#tbl-ch01-methods tbl-colwidths="[18,8,12,9,9,15,10,10,9]"}
+
+Bench outcomes across the 2026 laboratory cohort quantitatively confirm the advantage of empirical calibration in @tbl-ch01-methods. In the cohort's $\qty{15}{V}$ verification tables, **Methodology 1** suffered a median voltage error of **$14.0\%$** (peaking at $26.3\%$–$40\%$), whereas **Methodology 2** and **Methodology 3** halved the median error to **$5.4\%$–$5.8\%$** and reached **$1.7\%$** whenever students recomputed theoretical outputs after commercial E24 resistor snapping. Meanwhile, uncalibrated Multisim simulations diverged from bench hardware by a median of **$10.9\%$** (up to $40.1\%$ peak) because default simulator models assume fixed nominal $\mathrm{CTR}$ parameters. Therefore, measuring lot-specific $I_{C,\text{sc}}$ before finalizing divider resistors is essential whenever a design relies on linear phototransistor gain.
+
+## SPICE Verification vs. Analytical Predictions {#sec-ch01-spice}
+
+To validate our linear $2\times 2$ Thévenin model against full nonlinear diode and phototransistor physics, netlist `ch01_dc_input.cir` was simulated in Ngspice across both a $\qty{0}{V}$–$\qty{30}{V}$ DC transfer sweep and a noisy contact-bounce transient.
+
+### DC Transfer Characteristics (Method 3 vs. Method 1 & Aging)
+
+@fig-ch01-thevenin-transfer overlays the Ngspice DC transfer characteristic of our Method 3 E24 design against the uncalibrated Method 1 circuit and an aged $50\%$-CTR operating corner across the three shaded IEC 61131-2 zones.
+
+![Ngspice DC transfer curves plotting conditioned output `DI_MCU_0` against `VFIELD` ($\qty{0}{V}$–$\qty{30}{V}$) at `VCC_5V = 5.0 V`: solid blue Method 3 E24 design ($R_{103} = \qty{16}{k\Omega}$, $R_{104} = \qty{1.5}{k\Omega}$, $\mathrm{CTR} = 80\%$), dashed red Method 1 nominal-CTR design, and dash-dotted gray aged $50\%$-CTR corner, with `IEC 61131-2` shaded zones and `CMOS` $V_{IL,\max} = \qty{1.5}{V}$ / $V_{IH,\min} = \qty{3.0}{V}$ dotted guardbands.](../01_circuits/figures/ch01_thevenin_transfer){#fig-ch01-thevenin-transfer width="92%"}
+
+In @fig-ch01-thevenin-transfer, all three transfer curves hold the open-circuit Thévenin baseline ($V_{\text{Th}} = \qty{0.429}{V}$) below LED turn-on and then climb monotonically once $V_{\text{FIELD}} > V_F$. Specifically, the solid blue Method 3 curve passes cleanly through $(\qty{5.0}{V}, \qty{1.37}{V})$ inside the green `Logic 0` band ($\le \qty{1.5}{V}$), crosses $(\qty{15.0}{V}, \qty{3.70}{V})$ inside the blue `Logic 1` band ($\ge \qty{3.0}{V}$), and saturates smoothly at $V_{CC} - V_{CE(\text{sat})} = \qty{4.83}{V}$ above $\qty{20}{V}$ to shield the GPIO pin up to $\qty{30}{V}$. However, two deliberate discrepancies appear between the simplified hand equation and SPICE physics. First, the $\qty{5.0}{V}$ simulated output sits $+2.5\%$ higher than the $\qty{1.33}{V}$ analytical value ($<1\%$ delta at $\qty{15.0}{V}$) because `D_4N25`'s exponential $I$–$V$ knee drops only $V_F \approx \qty{1.05}{V}$ at $\qty{0.8}{mA}$ rather than the fixed $\qty{1.13}{V}$ approximation. Second, the dashed red Method 1 curve reaches $\qty{1.87}{V}$ at $\qty{5}{V}$—violating $V_{IL,\max}$—while the dash-dotted gray aged curve drops to $\approx \qty{2.5}{V}$ at $\qty{15}{V}$ if $\mathrm{CTR}$ degrades from $80\%$ to $50\%$. Therefore, linear emitter-injected dividers require either $\ge \qty{0.15}{V}$ guardband margin for low-current $V_F$ shifts or a downstream Schmitt-trigger buffer to remain immune to long-term CTR aging (@sec-ch01-pcb).
+
+### Transient $\qty{6}{Hz}$ Debounce & EMI Rejection
+
+While DC sweeps verify static voltage thresholds, field contacts introduce millisecond chatter and kilohertz EMI that can false-trigger fast GPIO interrupts. @fig-ch01-rc-transient tests the $R_{101} C_{101}$ low-pass filter under a worst-case $\qty{24}{V}$ step corrupted by $\qty{12}{ms}$ of mechanical contact bounce plus continuous $\qty{4}{V_{\text{pp}}}$ $\qty{1}{kHz}$ induced cable hum.
+
+![Ngspice transient verification ($\qty{0}{ms}$–$\qty{120}{ms}$) of the $\qty{5.89}{Hz}$ input filter ($R_{101} = \qty{2.7}{k\Omega}$, $C_{101} = \qty{10}{\mu F}$): top panel compares raw `VFIELD` ($\qty{24}{V}$ step + $\qty{12}{ms}$ contact bounce + $\qty{4}{V_{pp}}$ $\qty{1}{kHz}$ hum, gray) against filtered `N_FILT` (orange); bottom panel shows conditioned `DI_MCU_0` (blue) crossing dotted `CMOS` $V_{IL,\max} = \qty{1.5}{V}$ and $V_{IH,\min} = \qty{3.0}{V}$ guardbands monotonically.](../01_circuits/figures/ch01_rc_debounce_transient){#fig-ch01-rc-transient width="92%"}
+
+In @fig-ch01-rc-transient (top), the gray raw input chatters repeatedly between $\qty{0}{V}$ and $\qty{26}{V}$ during the initial $\qty{12}{ms}$ bounce interval while carrying a $\qty{1}{kHz}$ sinusoidal ripple across steady state. In contrast, the orange curve at `N_FILT` integrates those high-frequency bursts into a smooth exponential charge settling toward its loaded divider plateau ($\approx \qty{11}{V}$). In the bottom panel, `DI_MCU_0` shows minor ripple near $\qty{18}{ms}$ inside the $\qty{1.5}{V}$–$\qty{2.1}{V}$ window before crossing $V_{IH,\min} = \qty{3.0}{V}$ cleanly once at $\approx \qty{26}{ms}$ without ever re-entering the hysteresis band. Consequently, the $\qty{5.89}{Hz}$ passive front end suppresses switch bounce and $\ge \qty{100}{Hz}$ EMI in hardware—eliminating firmware debounce timers while reserving software filtering only for ultra-slow relay chatter below $\qty{10}{Hz}$.
+
+## Three-Tier PCB Design Progression (IPC-2221A & IEC 61131-2) {#sec-ch01-pcb}
+
+Translating a working breadboard into manufacturable hardware requires obeying **IPC-2221A** [@ipc2221a] physical spacing and thermal conductor sizing rules across three progressive engineering tiers, illustrated in @fig-ch01-pcb-tiers. Moving from Level 1 to Level 3 shifts the design from manual bench calibration and through-hole assembly toward surge-hardened SMD components and active constant-current industrial PLC front ends.
+
+![Three-tier PCB engineering progression for $\qty{24}{V}$ discrete DC inputs comparing form factor, input protection, isolation topology, and EMC grounding across Level 1 (Student Lab PCB), Level 2 (Accessible Industrial SMD PCB), and Level 3 (Full Industrial PLC Module).](../01_circuits/figures/ch01_pcb_tiers_architecture){#fig-ch01-pcb-tiers width="98%"}
+
+### IPC-2221A Clearance, Creepage & Trace-Width Sizing
+
+Minimum conductor spacing on industrial PLC boards is governed by dielectric withstand requirements rather than steady-state $\qty{24}{V}$ ratings alone. Per IPC-2221A Table 6-1, uncoated external conductors operating at $\qty{16}{V}$–$\qty{30}{V}$ require only $\qty{0.10}{mm}$ clearance ($\qty{0.05}{mm}$ under solder mask). However, preserving the $\qty{1.5}{kV_{\text{rms}}}$–$\qty{5}{kV_{\text{rms}}}$ galvanic barrier across field (`FIELD_GND`) and logic (`DGND`) domains in dusty, humid Pollution Degree 2 enclosures demands a **$\ge \qty{2.5}{mm}$–$\qty{5.0}{mm}$ copper keepout trench** bisecting the optocoupler footprint, with zero copper pours or traces bridging underneath pins 1–2 and 4–6.
+
+Copper trace widths must likewise handle worst-case bus fault currents without excessive self-heating per the IPC-2221A external/internal ampacity law:
+
+$$
+I = k\,\Delta T^{0.44}\,(W\,H)^{0.725}
+$${#eq-ch01-ipc-width}
+
+where $I$ denotes continuous trace current in amperes, $k = 0.048$ (external layers) or $k = 0.024$ (internal planes), $\Delta T = \qty{10}{\celsius}$ is the allowable temperature rise above ambient, $W$ is trace width in mils, and $H = \qty{1.378}{mil}$ ($\qty{35}{\mu m}$) corresponds to standard $\qty{1}{oz/ft^2}$ copper. Applying @eq-ch01-ipc-width across the three current regimes of a multi-channel DC input card sets practical minimum routing rules:
+
+- **Single channel signal trace ($I = \qty{5}{mA}$)**: Theoretical thermal width is $\qty{0.0002}{mm}$, so use **$\qty{0.25}{mm}$ ($\qty{10}{mil}$)**–**$\qty{0.50}{mm}$** for mechanical etch reliability.
+- **16-channel common `FIELD_GND` return ($16 \times \qty{5}{mA} = \qty{80}{mA}$)**: Theoretical minimum is $\qty{0.009}{mm}$; route at **$\ge \qty{0.50}{mm}$–$\qty{0.80}{mm}$** (or pour a split plane) to minimize return impedance.
+- **$\qty{24}{V}$ PLC backplane power bus ($I = \qty{2.0}{A}$)**: Requires **$W_{\text{ext}} \ge \qty{0.78}{mm}$** ($\approx \qty{31}{mil}$) on outer layers or **$W_{\text{int}} \ge \qty{2.03}{mm}$** ($\approx \qty{80}{mil}$) on inner layers—route at **$\ge \qty{1.5}{mm}$–$\qty{2.5}{mm}$** for mechanical robustness and minimal voltage drop.
+
+### Reference PCB Layout, Routing & Layer Stackup
+
+@fig-ch01-pcb-layout provides a replicable blueprint showing exact component placement, split `B.Cu` ground pours, single-sided `F.Cu` trace routing, and layer stackup cross-sections for both the Level 1 student PCB and the Level 3 industrial module.
+
+![Reference PCB implementation and layer stackup for $\qty{24}{V}$ discrete DC inputs: (a) Level 1 2-layer FR-4 PCB layout ($\qty{50.0}{mm}\times\qty{30.0}{mm}$ `Edge.Cuts`) showing left-to-right domain placement (`J101 -> R101/C101/D101/R102 -> U101 -> R103/R104 -> J102`), red `F.Cu` signal routing ($\ge \qty{0.50}{mm}$), split `B.Cu` `FIELD_GND` (blue) and `DGND` (green) ground pours with thermal reliefs, and the $\ge \qty{3.0}{mm}$ hatched isolation keepout corridor; (b) cross-sectional layer stackups comparing the 2-layer Level 1 board against the 4-layer IPC-2221A Level 3 industrial module.](../01_circuits/figures/ch01_pcb_layout_reference){#fig-ch01-pcb-layout width="98%"}
+
+In @fig-ch01-pcb-layout (a), component placement follows a strict left-to-right physical flow mirroring the schematic in @fig-ch01-complete-circuit. Specifically, field screw terminal `J101` anchors the left board edge, `C101` ($\qty{10}{\mu F}$) and antiparallel diode `D101` (`1N4007`) sit adjacent to node `N_FILT` with short thermal-relief drops into the blue `FIELD_GND` pour, optocoupler `U101` (`4N25` `DIP-6`) straddles the central barrier, and divider `R103`/`R104` connects between `U101` and right-edge header `J102` over the green `DGND` pour. Notice that all signal routing stays cleanly on `F.Cu` ($\ge \qty{0.50}{mm}$) with zero vias and zero crossings, whereas `B.Cu` forms uninterrupted split return planes. Crucially, the hatched amber keepout corridor ($\ge \qty{3.0}{mm}$ wide, easily extending between pins 1–3 and 4–6 of `U101`) forbids all tracks and copper pours; in contrast, routing even a single signal trace longitudinally inside that trench collapses creepage distance immediately.
+
+As channel density and surge exposure escalate from Level 1 to Level 3, @fig-ch01-pcb-layout (b) shows why a 2-layer stackup must transition to a 4-layer IPC-2221A stackup. On the Level 1 board, $\approx \qty{1.5}{mm}$ of FR-4 separates `L1 (F.Cu)` traces from the split `L2 (B.Cu)` ground pours. On the Level 3 module, dedicated internal layers `L2 (In1.Cu)` and `L3 (In2.Cu)` provide low-impedance split ground (`FIELD_GND` | `DGND`) and power (`VFIELD_24V` | `VCC_3V3/5V`) planes separated by thin $\qty{0.18}{mm}$ prepreg, while a $\qty{1.5}{mm}$ milled air slot and continuous $\ge \qty{4.0}{mm}$ keepout cut across all four copper layers beneath `ISO1211`. Therefore, engineers can replicate the compact 2-layer layout in Panel (a) directly for single-channel student prototypes, while reserving the 4-layer stackup in Panel (b) with `L4` `EARTH_PE` chassis shielding ($\qty{100}{nF}/\qty{2}{kV} \parallel \qty{1}{M\Omega}$) for commercial multi-channel PLCs.
+
+### Comparative Specification Across the Three PCB Levels
+
+Each engineering tier balances cost, assembly accessibility, and environmental survival against the hardware specifications contrasted in @tbl-ch01-pcb-tiers:
+
+1. **Level 1 — Student Laboratory PCB ($\le \qty{50}{mm}\times\qty{30}{mm}$, THT)**: Built on a compact 2-layer FR-4 board ($T_g \ge \qty{130}{\celsius}$) using hand-solderable through-hole components (`4N25` `DIP-6`, `1N4007` `DO-41`, radial $\qty{10}{\mu F}/\qty{50}{V}$ capacitor, and $\qty{0.25}{W}$ axial resistors $R_{101}$–$R_{104}$) arranged exactly as in @fig-ch01-pcb-layout (a).
+2. **Level 2 — Industrial-Grade PCB with Accessible, Easy-to-Purchase/Assemble SMD Components**: Designed for rapid hot-plate or benchtop reflow using ubiquitous stocked parts (`0805`/`1206` passives, `PC817C` `SOP-4` or `TLP291`). It adds a bidirectional `SMAJ33CA` TVS diode plus a $\qty{50}{mA}$ PTC polyfuse at `VFIELD_24V`, replaces electrolytic $C_{101}$ with $\qty{50}{V}$ X7R MLCC capacitors, upgrades $R_{101}$ and $R_{102}$ to surge-rated `1206` resistors, mills a $\qty{1.5}{mm}$ air-gap slot beneath the `SOP-4` optocoupler, and buffers `DI_MCU_0` with a single-gate Schmitt trigger (`SN74LVC1G17`) to eliminate MCU threshold uncertainty and $\mathrm{CTR}$ aging sensitivity.
+3. **Level 3 — Full Industrial-Grade PLC Input Module (4-Layer IEC 61131-2 Type 3)**: Engineered for high-density 8- to 16-channel PLCs operating continuously at $\qty{70}{\celsius}$ ambient. It replaces the passive resistor-optocoupler front end with a current-limited IEC 61131-2 Type 3 digital input IC (`ISO1211` or `ISO1212`) that clamps sink current to $\qty{2.2}{mA}$ from $\qty{11}{V}$ to $\qty{60}{V}$ (cutting multi-channel heat by $>80\%$), combined with pulse-rated `MELF` resistors, `SMC` surge clamping, reinforced isolation ($\ge \qty{4.24}{kV_{\text{pk}}}$), and the 4-layer `EARTH_PE` shielding stackup of @fig-ch01-pcb-layout (b).
+
+| Design Dimension | Level 1: Student Lab PCB | Level 2: Accessible Industrial SMD | Level 3: Full Industrial PLC |
+| :--- | :--- | :--- | :--- |
+| **Stackup & Footprint** | 2-layer FR-4, $\le \qty{50}{mm}\times\qty{30}{mm}$ | 2/4-layer FR-4 ($T_g \ge \qty{150}{\celsius}$), `0805`/`1206` | 4-layer IPC-2221A, high-density multi-ch |
+| **Isolation Device** | `4N25` (`DIP-6`) | `PC817C` / `TLP291` (`SOP-4`) + `SN74LVC1G17` | `ISO1211` / `ISO1212` Type 3 + reinforced isolator |
+| **Field Protection** | $D_{101}$ (`1N4007`) reverse diode | `SMAJ33CA` TVS + `PTC` + reverse diode | Integrated $\pm\qty{60}{V}$ + `MELF` + `SMC` TVS |
+| **Filter Capacitor** | $\qty{10}{\mu F}$ / $\qty{50}{V}$ radial electrolytic | X7R $\qty{50}{V}$ MLCC (or film) | Industrial $\qty{100}{V}$ X7R + digital deglitcher |
+| **Barrier & Earth** | $\ge \qty{2.5}{mm}$–$\qty{3.0}{mm}$ keepout | $\qty{1.5}{mm}$ milled slot + $\ge \qty{4}{mm}$ keepout | Milled slot + `EARTH_PE` ($\qty{100}{nF}/\qty{2}{kV} \parallel \qty{1}{M\Omega}$) |
+
+: Three-tier PCB design matrix for Chapter 1 ($\qty{24}{V}$ discrete DC inputs). {#tbl-ch01-pcb-tiers}
+
+**Level 1 PCB & BOM Pre-Fabrication Checklist (2026 KiCad Cohort Audit)**: An automated copper and BOM audit across `18` Práctica 1 KiCad schematic projects (`15` routed PCBs) revealed four recurring layout-transfer defects that designers must inspect before exporting Gerbers:
+
+- **Keep the isolation trench completely trace-free**: Although `13/15` routed boards created two split ground zones, visual copper inspection showed signal tracks routed *across* the keepout gap into the opposite ground pour or running longitudinally *inside* the trench underneath `U101`, collapsing creepage and clearance.
+- **Verify reverse-polarity diode $D_{101}$ (`1N4007`) is on the PCB**: `6/18` (`33%`) schematic projects omitted reverse-protection diode $D_{101}$ when transferring the validated breadboard circuit into KiCad.
+- **Populate real ohmic values in the BOM**: `15/18` (`83%`) schematic projects left generic `R`/`R_US` placeholders (or entered power ratings such as `5W`/`0.25W` in the Value field), breaking automated procurement and assembly BOM export.
+- **Enforce mechanical envelope and minimum trace width**: `7/15` (`47%`) routed boards exceeded the $\le \qty{50}{mm}\times\qty{30}{mm}$ student envelope (reaching up to $\qty{67.0}{mm}\times\qty{20.5}{mm}$), and `2/15` boards routed traces at $\qty{0.20}{mm}$, below the $\qty{0.25}{mm}$ ($\qty{10}{mil}$) standard fabrication floor.
+
+## Real Lab Pitfalls {#sec-ch01-pitfalls}
+
+::: {.callout-warning}
+### Real Lab Pitfalls (Observed Across 19 Unique Práctica 1 Reports, 18 Práctica 1 KiCad Projects & 14 Capstone PLC PCBs)
+1. **Optocoupler CTR Dispersion and SPICE Model Divergence (12/16 unique teams)**: Measured short-circuit collector currents ($I_{C,\mathrm{sc}}$) on `4N25` and `4N28` phototransistors exceeded datasheet curve estimates by $3.4\times$ to $29.1\times$ (reaching $I_{C,\mathrm{sc}} = \qty{7.98}{mA}$ at $I_F = \qty{3}{mA}$, or $266\%$ effective CTR), collapsing the required Thévenin resistance by an order of magnitude (e.g., $\qty{17.4}{k\Omega}$ down to $\qty{591.4}{\Omega}$) and producing up to $46.3\%$ analytical and $40.5\%$ Multisim voltage errors. **Fix**: Never rely solely on Method 1 tabular CTR; measure lot-specific $I_{C,\mathrm{sc}}$ via Method 3 for linear Thévenin dividers, or transition to a Schmitt-buffered / constant-current Type 3 front end (Levels 2–3).
+2. **Empirical GPIO Threshold Targeting Without Hysteresis Guardbands (9/16 unique teams)**: Slow manual sweeps across raw `Arduino Uno` and `ESP32` pins produced narrow $\qty{20}{mV}$–$\qty{0.25}{V}$ switching windows and $\qty{0.36}{V}$ trial-to-trial drift; teams that placed $(V_{\text{out,low}}, V_{\text{out,high}})$ right on the empirical edge saw false `HIGH` reads at $\qty{5}{V}$ ($V_{\text{out}} = \qty{1.69}{V}$–$\qty{3.68}{V}$). **Fix**: Target worst-case CMOS datasheet limits ($V_{IL,\max}, V_{IH,\min}$) with $\ge \qty{0.2}{V}$–$\qty{0.5}{V}$ margin or insert a Schmitt-trigger buffer (`SN74LVC1G17` / `74HC14`).
+3. **Non-Standard Resistor Rounding, Trimpot Drift & Logic-Rail Mismatch (7/16 unique teams)**: Rounding $R_{101}$ from $\qty{2.65}{k\Omega}$ to $\qty{3.9}{k\Omega}$ shifted $f_c$ from $\qty{6.0}{Hz}$ to $\qty{4.08}{Hz}$, while populating $\qty{5}{V}$ Thévenin divider values onto a $\qty{3.3}{V}$ `ESP32` rail drove $\qty{4.76}{V}$ into non-5V-tolerant GPIO pins. **Fix**: Snap to standard E24 $1\%$ values early, recompute $(V_{\text{out}}, f_c)$ before assembly, and verify $V_{CC}$ matches the MCU domain ($\qty{3.3}{V}$ vs. $\qty{5.0}{V}$).
+4. **Off-State Current Starvation & Series Indicator LED Headroom Loss (3/16 unique teams)**: Wiring a green ($\qty{3.2}{V}$) or yellow ($\qty{1.8}{V}$) diagnostic LED in series with the optocoupler LED ($\qty{1.15}{V}$) and reverse diode ($\qty{0.7}{V}$) consumed nearly all $\qty{5}{V}$ input headroom during the IEC Logic `0` test, starving $I_C$ into the microampere blind spot of student DMMs ($\qty{0}{A}$ read vs. $\qty{864}{\mu A}$ simulated). **Fix**: Place diagnostic LEDs on the isolated logic side or in an independent parallel branch, and verify DMM mA fuses before logging off-state currents.
+5. **Bridged Ground Domains & KiCad DRC Clearance Violations (6/12 capstone teams & 7/14 audited PCBs)**: Even with optocouplers populated, half of capstone PLC prototypes bridged `FIELD_GND` and `DGND` via unified 4-layer `GND` planes, non-isolated `MP1584` buck converters, or $\qty{0}{\Omega}$ plane jumpers, while `7/14` KiCad boards failed copper-to-copper clearance DRC (`5` to `521` violations). **Fix**: Enforce separate IPC-2221A KiCad net classes, maintain a continuous copper keepout under every optocoupler, and require zero DRC errors before Gerber export.
+6. **Level 1 KiCad Isolation-Trench Intrusions, Omitted $D_{101}$ & Unpopulated BOMs (`15/18` schematics & `7/15` routed boards)**: Auditing standalone Level 1 `Práctica 1` KiCad submissions showed `15/18` schematics leaving unedited `R`/`R_US` or wattage-only resistor Value fields, `6/18` dropping antiparallel diode $D_{101}$, `7/15` routed boards exceeding the $\qty{50}{mm}\times\qty{30}{mm}$ outline (up to $\qty{67.0}{mm}\times\qty{20.5}{mm}$), `2/15` routing $\qty{0.20}{mm}$ tracks, and multiple boards running logic traces directly *inside* or *across* the optocoupler keepout gap. **Fix**: Place a KiCad rule-area keepout forbidding copper pours and tracks beneath `U101`, audit every schematic symbol's ohmic Value before PCB update, verify `D101` (`1N4007`) passes ERC, and lock `Edge.Cuts` dimensions within $\le \qty{50}{mm}\times\qty{30}{mm}$ with trace widths $\ge \qty{0.25}{mm}$.
+:::
+
+## PLC Project Integration Step {#sec-ch01-integration}
+
+::: {.callout-note}
+### Capstone PLC Interface Contract — Block 01
+- **KiCad Hierarchical Sheet**: `block_01_dc_inputs.kicad_sch` (`01_circuits/kicad_master_project/`)
+- **Field Terminals**: `J101` (`VFIELD_24V_IN_0..7`, `FIELD_GND`) with `SMAJ33CA` TVS + `PTC` protection on Level 2/3 builds
+- **Galvanic Domains**: Field side powered strictly by field loop (`FIELD_GND`); logic side powered by isolated `VCC_5V` (or `VCC_3V3`) referenced to `DGND`
+- **MCU Interface**: `DI_MCU_0..7` (non-inverting `0 V`/`5 V` or `3.3 V` CMOS logic; route via `SN74LVC1G17` Schmitt buffer on Level 2+)
+:::
+
+In summary, this chapter established a complete design-to-layout workflow for isolated $\qty{24}{V}$ DC PLC inputs by pairing a $\qty{5.89}{Hz}$ RC debounce filter and antiparallel protection stage with a $2\times 2$ Thévenin emitter-injected divider verified in Ngspice ($\qty{1.37}{V}$ at $\qty{5}{V}$, $\qty{3.70}{V}$ at $\qty{15}{V}$, and $\qty{4.83}{V}$ saturation clamping) and laid out over partitioned ground planes. Nonetheless, two physical boundaries govern deployment: passive $\qty{6}{Hz}$ filtering limits switching bandwidth to slow limit switches rather than kilohertz encoder counting, and linear Method 3 resistor matching remains sensitive to multi-year optocoupler CTR degradation unless buffered by a Level 2 Schmitt trigger or upgraded to a Level 3 constant-current `ISO1211` front end. Having secured deterministic DC level conditioning across `FIELD_GND` and `DGND`, Chapter 2 extends galvanic isolation to $\qty{120}{V_{\text{rms}}}$ AC discrete inputs, where bridge rectification, reactive capacitive current limiting, and high-voltage IPC-2221A creepage rules replace simple resistive dividers.
+
+## Design Problems {#sec-ch01-problems}
+
+### Tier 1 — Standards & Thévenin $2\times 2$ Analytical Sizing
+1. Using the Methodology 3 bench measurements for a $\qty{3.3}{V}$ `ESP32` PLC input ($I_{C,\text{sc}}(\qty{5}{V}) = \qty{0.659}{mA}$ and $I_{C,\text{sc}}(\qty{15}{V}) = \qty{2.361}{mA}$), solve the $2\times 2$ Thévenin system to obtain $V_{\text{out,low}} = \qty{0.85}{V}$ ($\le 0.3\,V_{CC}$) and $V_{\text{out,high}} = \qty{2.45}{V}$ ($\ge 0.7\,V_{CC}$). Find exact $(R_{\text{Th}}, V_{\text{Th}}, R_A, R_B)$, snap to E24 $1\%$ resistors, and compute the resulting output error percentages.
+
+### Tier 2 — Realizability, Worst-Case Drift & IPC-2221A Bus Sizing
+2. **Part (a)**: Prove mathematically using @eq-ch01-realizability why targeting $(V_{\text{out,low}}, V_{\text{out,high}}) = (\qty{0.50}{V}, \qty{3.60}{V})$ with the pure `4N25` input stage ($I_F(\qty{5}{V}) = \qty{0.823}{mA}$, $I_F(\qty{15}{V}) = \qty{2.951}{mA}$) yields an unrealizable negative $V_{\text{Th}}$. Show how adding a series $\qty{2.0}{V}$ field diagnostic LED ($D_{102}$) and re-sizing $R_{102} = \qty{1.5}{k\Omega}$ restores realizability.
+   **Part (b)**: Using IPC-2221A, calculate the minimum external and internal ($\qty{1}{oz/ft^2}$ copper, $\Delta T = \qty{10}{\celsius}$) trace widths for a 32-channel `FIELD_GND` return bus assuming worst-case Type 2 fault current of $\qty{15}{mA}$ per channel.
+
+### Tier 3 — Bench Failure Forensics & PCB Isolation Audit
+3. During bench commissioning of a Level 1 PCB, a team reports two symptoms: (i) applying $\qty{5.0}{V}$ at `VFIELD_24V` drives `DI_MCU_0` to $\qty{1.92}{V}$, causing the `5 V` MCU to read a false `HIGH`; and (ii) a DMM in continuity mode beeps between `FIELD_GND` and `DGND` even though `U101` (`4N25`) is installed. Identify the exact design mistake responsible for Symptom (i) and two distinct KiCad layout/schematic mistakes from our audited student PCBs that cause Symptom (ii), along with the corrective fix for each.
+4. During a pre-Gerber review of a Level 1 PCB ($\qty{61.5}{mm}\times\qty{17.0}{mm}$ outline with two split ground zones), a reviewer flags four defects: (a) a $\qty{0.20}{mm}$ logic trace runs longitudinally inside the central optocoupler keepout trench beneath `U101`; (b) the schematic omits antiparallel diode `D101`; (c) all four resistor symbols (`R_1..R_4`) retain generic `R_US` strings in their Value field; and (d) the board width exceeds the $\le \qty{50}{mm}\times\qty{30}{mm}$ lab specification. Classify each defect (*safety/isolation*, *electrical survivability*, *DFM/mechanical*, or *BOM integrity*) and specify the exact corrective action required in KiCad before fabrication.

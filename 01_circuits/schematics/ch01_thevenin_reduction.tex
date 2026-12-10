@@ -1,0 +1,69 @@
+\documentclass[border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage[american,siunitx]{circuitikz}
+
+\begin{document}
+\begin{circuitikz}[
+    scale=1.0,
+    transform shape,
+    every node/.style={font=\small\sffamily}
+]
+% =========================================================================
+% PANEL (a): Physical Emitter-Injected Divider
+% =========================================================================
+\node[font=\small\sffamily\bfseries] at (2.6,5.6) {(a) Physical Emitter-Injected Divider};
+
+% Top VCC rail
+\draw (1.2,4.4) -- (4.0,4.4);
+\draw (2.6,4.4) node[vcc]{$V_{\text{CC}}$};
+
+% Dependent current source I_C(V_FIELD) from VCC into V_out
+\draw (1.2,4.4) to[cI, l_=$I_C(V_{\text{FIELD}})$] (1.2,2.2);
+
+% Upper divider resistor R103 (R_A)
+\draw (4.0,4.4) to[R, l={\shortstack[l]{$R_{103}$\\($R_A$)}}, -*] (4.0,2.2) coordinate(va_out);
+
+% Midpoint V_out bus and output terminal
+\draw (1.2,2.2) -- (va_out) -- (5.1,2.2) node[ocirc, label=right:{$V_{\text{out}}$}]{};
+
+% Lower divider resistor R104 (R_B) to DGND
+\draw (va_out) to[R, l={\shortstack[l]{$R_{104}$\\($R_B$)}}] (4.0,0.0) node[sground]{};
+\node[font=\scriptsize\sffamily, below] at (4.0,-0.7) {$\text{DGND}$};
+
+% =========================================================================
+% CENTER TRANSFORMATION ARROW & EQUATIONS
+% =========================================================================
+\draw[->, >=stealth, very thick, black!80] (6.4,2.2) -- (10.2,2.2);
+\node[above, font=\small\sffamily\bfseries] at (8.3,3.1) {Th\'evenin Reduction};
+\node[above, font=\small\sffamily] at (8.3,2.35) {$\displaystyle V_{\text{Th}} = V_{\text{CC}}\,\frac{R_{104}}{R_{103} + R_{104}}$};
+\node[below, font=\small\sffamily] at (8.3,2.05) {$\displaystyle R_{\text{Th}} = R_{103} \parallel R_{104}$};
+
+% =========================================================================
+% PANEL (b): Thevenin Equivalent Model
+% =========================================================================
+\node[font=\small\sffamily\bfseries] at (15.1,5.6) {(b) Th\'evenin Equivalent Model};
+
+% Ground rail DGND
+\draw (13.6,0.0) -- (16.6,0.0);
+\draw (15.1,0.0) node[sground]{};
+\node[font=\scriptsize\sffamily, below] at (15.1,-0.7) {$\text{DGND}$};
+
+% Current source I_C(V_FIELD) injecting into V_out
+\draw (13.6,0.0) to[cI, l=$I_C(V_{\text{FIELD}})$] (13.6,3.8);
+
+% Thevenin voltage source V_Th (referenced to DGND, + on top) and R_Th in series
+\draw (16.6,1.9) to[V, l=$V_{\text{Th}}$] (16.6,0.0);
+\draw (16.6,1.9) to[R, l_=$R_{\text{Th}}$, -*] (16.6,3.8) coordinate(vb_out);
+
+% Top V_out node and output terminal
+\draw (13.6,3.8) -- (vb_out) -- (17.7,3.8) node[ocirc, label=right:{$V_{\text{out}}$}]{};
+
+% Superposition equation callout
+\node[draw=gray!60, rounded corners=3pt, fill=gray!6, inner sep=5pt, font=\small\sffamily]
+    at (15.1,4.65) {$V_{\text{out}} = I_C R_{\text{Th}} + V_{\text{Th}}$};
+
+\end{circuitikz}
+\end{document}

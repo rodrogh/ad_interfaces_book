@@ -1,0 +1,22 @@
+/* Custom textbook styling for HTML output */
+.callout-warning {
+  border-left-color: #d9534f;
+}
+
+.callout-note {
+  border-left-color: #0d6efd;
+}
+
+figure {
+  text-align: center;
+  margin: 1.5rem auto;
+}
+
+figure img,
+figure svg {
+  max-width: 100%;
+  height: auto;
+  background-color: #ffffff;
+  padding: 0.5rem;
+  border-radius: 4px;
+}

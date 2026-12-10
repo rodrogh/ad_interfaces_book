@@ -1,0 +1,133 @@
+\documentclass[border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+\begin{document}
+\begin{tikzpicture}[
+    every node/.style={font=\small\sffamily},
+    colbox/.style={
+        draw=#1!70!black,
+        thick,
+        rounded corners=4pt,
+        fill=#1!5,
+        minimum width=5.6cm,
+        minimum height=7.6cm,
+        anchor=north west
+    },
+    hdr/.style={
+        fill=#1!75!black,
+        text=white,
+        font=\small\sffamily\bfseries,
+        minimum width=5.6cm,
+        minimum height=0.95cm,
+        align=center,
+        anchor=north west,
+        rounded corners=4pt
+    },
+    subcard/.style={
+        draw=#1!45!black,
+        fill=white,
+        rounded corners=3pt,
+        text width=5.0cm,
+        align=left,
+        inner sep=6pt,
+        font=\footnotesize\sffamily
+    }
+]
+
+% Palette: Level 1 (Slate), Level 2 (Teal), Level 3 (Navy)
+% Column X positions: 0, 6.4, 12.8
+
+% =========================================================================
+% LEVEL 1: Student Laboratory PCB
+% =========================================================================
+\node[colbox=blue!45!gray] (b1) at (0,0) {};
+\node[hdr=blue!45!gray] (h1) at (0,0) {Level 1\\Student Laboratory PCB};
+
+\node[subcard=blue!45!gray, anchor=north] (c1a) at (2.8,-1.2) {%
+    \textbf{Form Factor \& Stackup}\\[2pt]
+    $\bullet$ Footprint $\le \qty{50}{} \times \qty{30}{mm}$\\
+    $\bullet$ 2-layer FR-4, THT assembly\\
+    $\bullet$ Radial \qty{10}{\mu F} ($\ge\qty{50}{V}$) capacitor
+};
+
+\node[subcard=blue!45!gray, anchor=north] (c1b) at (2.8,-3.35) {%
+    \textbf{Input \& Protection}\\[2pt]
+    $\bullet$ \texttt{4N25} DIP-6 optocoupler\\
+    $\bullet$ \texttt{1N4007} antiparallel reverse diode\\
+    $\bullet$ Carbon/metal-film $R_{101}$, $R_{102}$
+};
+
+\node[subcard=blue!45!gray, anchor=north] (c1c) at (2.8,-5.5) {%
+    \textbf{Isolation \& Logic Stage}\\[2pt]
+    $\bullet$ $\ge\qty{2.5}{mm}$ visual keepout gap\\
+    $\bullet$ Direct emitter divider ($R_{103}/R_{104}$)\\
+    $\bullet$ Manual bench verification focus
+};
+
+% =========================================================================
+% LEVEL 2: Accessible Industrial PCB
+% =========================================================================
+\node[colbox=teal!70!black] (b2) at (6.4,0) {};
+\node[hdr=teal!70!black] (h2) at (6.4,0) {Level 2\\Accessible Industrial PCB};
+
+\node[subcard=teal!70!black, anchor=north] (c2a) at (9.2,-1.2) {%
+    \textbf{Form Factor \& Stackup}\\[2pt]
+    $\bullet$ 2/4-layer industrial FR-4\\
+    $\bullet$ \texttt{1206}/\texttt{0805} SMD passives\\
+    $\bullet$ X7R ceramic filter capacitors
+};
+
+\node[subcard=teal!70!black, anchor=north] (c2b) at (9.2,-3.35) {%
+    \textbf{Input \& Surge Protection}\\[2pt]
+    $\bullet$ \texttt{SMAJ33CA} bidirectional TVS\\
+    $\bullet$ Resettable \texttt{PTC} polyfuse\\
+    $\bullet$ Series surge-rated limiting resistors
+};
+
+\node[subcard=teal!70!black, anchor=north] (c2c) at (9.2,-5.5) {%
+    \textbf{Isolation \& Logic Stage}\\[2pt]
+    $\bullet$ \texttt{PC817C} (\texttt{SOP-4}) over \qty{1.5}{mm} slot\\
+    $\bullet$ \texttt{SN74LVC1G17} Schmitt buffer\\
+    $\bullet$ Clean hysteresis, noise immunity
+};
+
+% =========================================================================
+% LEVEL 3: Full Industrial PLC Module
+% =========================================================================
+\node[colbox=blue!65!black] (b3) at (12.8,0) {};
+\node[hdr=blue!65!black] (h3) at (12.8,0) {Level 3\\Full Industrial PLC Module};
+
+\node[subcard=blue!65!black, anchor=north] (c3a) at (15.6,-1.2) {%
+    \textbf{Form Factor \& Stackup}\\[2pt]
+    $\bullet$ 4-layer IPC-2221A stackup\\
+    $\bullet$ Pulse-rated \texttt{MELF} resistors\\
+    $\bullet$ High-energy \texttt{SMC} surge clamping
+};
+
+\node[subcard=blue!65!black, anchor=north] (c3b) at (15.6,-3.35) {%
+    \textbf{Front-End \& Isolation}\\[2pt]
+    $\bullet$ \texttt{ISO1211} (\qty{2.2}{mA} Type~3 sink)\\
+    $\bullet$ Constant-current IEC 61131-2 input\\
+    $\bullet$ Reinforced digital isolator
+};
+
+\node[subcard=blue!65!black, anchor=north] (c3c) at (15.6,-5.5) {%
+    \textbf{EMC \& Chassis Shielding}\\[2pt]
+    $\bullet$ \texttt{EARTH\_PE} EMI return network\\
+    $\bullet$ \qty{100}{nF}/\qty{2}{kV} $\parallel$ \qty{1}{M\Omega} shield\\
+    $\bullet$ Full IEC 61000-4-x compliance
+};
+
+% Progression arrows between headers
+\draw[-{Stealth[length=3mm, width=2mm]}, very thick, gray!70!black]
+    (5.65,-0.475) -- (6.35,-0.475);
+\draw[-{Stealth[length=3mm, width=2mm]}, very thick, gray!70!black]
+    (12.05,-0.475) -- (12.75,-0.475);
+
+\end{tikzpicture}
+\end{document}

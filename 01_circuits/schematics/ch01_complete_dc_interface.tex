@@ -1,0 +1,83 @@
+\documentclass[border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage[american,siunitx]{circuitikz}
+
+\begin{document}
+\begin{circuitikz}[
+    scale=1.0,
+    transform shape,
+    every node/.style={font=\small\sffamily}
+]
+% =========================================================================
+% FIELD SIDE (Left of galvanic isolation barrier, referenced to FIELD_GND)
+% =========================================================================
+\draw (0,4.0) node[ocirc, label=left:{$\text{VFIELD\_24V}$ (\qty{0}{}--\qty{24}{V})}](vf){}
+    to[R, l=$R_{101}$ \qty{2.7}{k\Omega}, *-*] (3.2,4.0) coordinate(n_filt_c);
+
+% Filter node N_FILT bus to D101 and R102
+\draw (n_filt_c) -- (5.2,4.0) coordinate(n_filt_d);
+\node[above, font=\scriptsize\sffamily] at (4.2,4.05) {$\text{N\_FILT}$};
+
+% Shunt debounce capacitor C101 (>= 50 V)
+\draw (n_filt_c) to[C, l_={\shortstack[r]{$C_{101}$ \qty{10}{\mu F}\\($\ge\qty{50}{V}$)}}, -*] (3.2,0.0) coordinate(fgnd_c);
+
+% Antiparallel reverse-polarity protection diode D101 pointing UP from FIELD_GND to N_FILT
+\draw (5.2,0.0) coordinate(fgnd_d) to[D, l_={\shortstack[l]{$D_{101}$\\1N4007}}, *-*] (n_filt_d);
+
+% Series LED current-limiting resistor R102
+\draw (n_filt_d) to[R, l=$R_{102}$ \qty{2.0}{k\Omega}] (8.2,4.0) -- (8.2,3.7);
+
+% Field ground return rail
+\draw (0,0.0) node[ocirc, label=left:{$\text{FIELD\_GND}$}](fgnd_in){}
+    -- (fgnd_c) -- (fgnd_d) -- (8.2,0.0) -- (8.2,1.9);
+\draw (fgnd_c) node[ground]{};
+\node[font=\scriptsize\sffamily, below] at (3.2,-0.7) {$\text{FIELD\_GND}$};
+
+% Optocoupler U101A LED (4N25 pins 1 and 2, centered at y = 2.8)
+\draw (8.2,3.7) to[leDo, l_=$U_{101\text{A}}$] (8.2,1.9);
+\node[font=\scriptsize\sffamily, left] at (8.05,3.55) {1};
+\node[font=\scriptsize\sffamily, left] at (8.05,2.05) {2};
+
+% =========================================================================
+% GALVANIC ISOLATION BARRIER
+% =========================================================================
+\draw[dashed, thick, gray!80] (9.7,-1.0) -- (9.7,5.2)
+    node[above, font=\scriptsize\sffamily, text=black]{Galvanic Isolation Barrier ($\ge\qty{1.5}{kV_{rms}}$)};
+
+% Optical coupling arrows (left-to-right from U101A to U101B)
+\draw[->, >=stealth, densely dotted, thick] (8.75,3.0) -- (11.15,3.0);
+\draw[->, >=stealth, densely dotted, thick] (8.75,2.6) -- (11.15,2.6);
+
+% Package label 4N25
+\node[font=\scriptsize\sffamily, fill=white, inner sep=1.5pt] at (9.7,1.4) {\textbf{4N25}};
+
+% =========================================================================
+% LOGIC SIDE (Right of isolation barrier, referenced to DGND)
+% =========================================================================
+% Phototransistor U101B (4N25 pins 5=Collector, 4=Emitter)
+\draw (11.7,2.8) node[npn, anchor=B](q_opto){};
+\node[font=\small\sffamily, right] at (12.45,2.8) {$U_{101\text{B}}$};
+\node[font=\scriptsize\sffamily, left] at (12.15,3.55) {5};
+\node[font=\scriptsize\sffamily, left] at (12.15,2.05) {4};
+
+% Collector tied directly to VCC_5V rail (no collector resistor)
+\draw (q_opto.C) |- (15.0,4.6);
+\draw (13.65,4.6) node[vcc]{$\text{VCC\_5V}$};
+
+% Emitter tied to midpoint node DI_MCU_0 (V_out)
+\coordinate (n_out) at (15.0,0 |- q_opto.E);
+\draw (q_opto.E) to[short, -*] (n_out);
+
+% Upper and lower emitter-divider resistors R103, R104
+\draw (15.0,4.6) to[R, l_=$R_{103}$ \qty{16}{k\Omega}] (n_out);
+\draw (n_out) to[R, l_=$R_{104}$ \qty{1.5}{k\Omega}] (15.0,0.0) node[sground]{};
+\node[font=\scriptsize\sffamily, below] at (15.0,-0.7) {$\text{DGND}$};
+
+% Output terminal DI_MCU_0
+\draw (n_out) -- (16.7,0 |- n_out) node[ocirc, label=right:{$\text{DI\_MCU\_0}$ ($V_{\text{out}}$)}]{};
+
+\end{circuitikz}
+\end{document}

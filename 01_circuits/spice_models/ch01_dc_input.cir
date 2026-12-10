@@ -1,0 +1,37 @@
+* Chapter 1: Opto-Isolated 24 VDC Discrete Input (Non-Inverting Thevenin Emitter Divider)
+* All designators match 02_chapters/ch01_discrete_dc_inputs.qmd
+
+.param CTR=0.80
+
+* Reference DGND as SPICE ground (0); model galvanic isolation via 1 GOhm leakage
+R_ISO FIELD_GND 0 1G
+
+* Field supply (24 VDC nominal, swept 0..30 V in DC analysis)
+VFIELD N_FIELD FIELD_GND DC 24
+
+* Field-side input network & 6 Hz passive RC low-pass filter
+R101 N_FIELD N_FILT 2.7k
+C101 N_FILT FIELD_GND 10u
+D101 FIELD_GND N_FILT D_1N4007
+R102 N_FILT N_ANODE 2.0k
+
+* 4N25 Optocoupler IR LED & current sense
+D_LED N_ANODE N_SENSE D_4N25
+V_SENSE N_SENSE FIELD_GND DC 0
+
+* Logic side (VCC_5V = 5.0 V referenced to SPICE ground 0 = DGND)
+VCC N_VCC 0 DC 5.0
+R103 N_VCC N_OUT 16k
+R104 N_OUT 0 1.5k
+
+* Non-inverting emitter-injected phototransistor (collector to N_VCC, emitter to N_OUT)
+* Base photocurrent injected from collector N_VCC into base N_BASE; BF=100 -> I_E ≈ CTR * I_LED
+F_PHOTO N_VCC N_BASE V_SENSE {CTR / 100.0}
+Q_OPTO N_VCC N_BASE N_OUT Q_4N25
+
+.model D_1N4007 D(IS=7.02e-9 RS=0.034 N=1.80 BV=1000)
+.model D_4N25 D(IS=1e-14 N=1.8 RS=2.2 BV=5)
+.model Q_4N25 NPN(IS=1e-13 BF=100 VAF=80 RC=2 RE=0.5)
+
+.dc VFIELD 0 30 0.25
+.end

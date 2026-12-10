@@ -1,0 +1,27 @@
+# Isolated Discrete AC Inputs ($\qty{120}{V}$ AC to Logic) {#sec-ch02}
+
+*Drafting status: Skeleton ready. Populate from `00_sources/handouts/Practica 2.docx` and `00_sources/slides/Practica 2.pptx`.*
+
+## Industrial Context & Failure Motivation
+
+Interfacing $\qty{120}{V_{\text{rms}}}$ AC limit switches and contactor auxiliary contacts to $\qty{5}{V}$ microcontroller inputs without transformer bulk or thermal runaway.
+
+## Real Lab Pitfalls
+
+::: {.callout-warning}
+### Real Lab Pitfalls (Observed Across 20 Unique Bench Deliverables)
+1. **Logic-HIGH Output Collapse Below MCU $V_{IH,\min}$ (11/20 unique teams)**: Bench $V_{\text{out,on}}$ collapsed to $\qty{1.53}{V}$–$\qty{2.0}{V}$ on $\qty{3.3}{V}$ ESP32 inputs and $\qty{2.62}{V}$–$\qty{2.94}{V}$ on $\qty{5}{V}$ Arduino inputs, starving logic noise margin or forcing empirical resistor re-tuning. Sizing the output pull-down resistor ($Z_4$) from typical or assumed collector current ($I_C \approx I_F$) rather than worst-case $\mathrm{CTR}_{\min}$ ($20\%$ for `4N25`/`PC817`) under pulsed rectified drive—compounded by depressed $I_{F,\text{on}}$ ($\qty{2.12}{mA}$–$\qty{4.09}{mA}$)—left insufficient output swing. **Fix**: Size $Z_4$ using $\mathrm{CTR}_{\min}$ and worst-case $I_{F,\min}$ at the IEC 61131-2 minimum ON-state AC threshold (or buffer with a Schmitt-trigger stage) so $V_{\text{out,on}} \ge V_{IH,\min} + \qty{0.5}{V}$.
+2. **Mains Series Resistor Thermal Under-Derating and Filter Current Confusion (11/20 unique teams)**: Mains input resistor $Z_1$ ($\qty{2.2}{k\Omega}$–$\qty{2.7}{k\Omega}$) dissipated $\qty{2.65}{W}$–$\qty{5.97}{W}$ continuously on $\qty{5}{W}$ or $\qty{10}{W}$ parts ($1.0\times$–$1.68\times$ rating), while reported $I_{\text{filter}}$ deviated by $36\%$–$419\%$ from theory and simulation. Teams either omitted parallel capacitive-load impedance ($Z_1 + (Z_C \parallel Z_{\text{load}})$), conflated the $\qty{30}{mA}$–$\qty{35}{mA}$ RMS AC filter current with the $\qty{5}{mA}$ DC optocoupler branch current, or misapplied $P = I R$ instead of $P = I_{\text{rms}}^2 R$. **Fix**: Compute branch-specific RMS currents from the complex phasor network and enforce $\ge 2\times$ continuous thermal power derating at $+15\%$ high-line mains ($\approx \qty{146}{V}$ RMS).
+3. **Order-of-Magnitude Off-State Bleed Current Divergence from Linear Phasor Models (14/20 unique teams)**: Bench DMM readings of off-state bleed current $I_{\text{in,off}}$ collapsed to $\qty{38.4}{\mu A}$–$\qty{450}{\mu A}$ against $\qty{1}{mA}$–$\qty{2}{mA}$ analytical design targets ($122\%$–$2504\%$ discrepancy). Hand calculations modeled the bridge rectifier, indicator LED, $\qty{12}{V}$ Zener diode (`1N4742A`), and bleed resistor ($Z_3$) as a linear AC RMS divider, ignoring the bridge conduction dead zone ($\approx \qty{1.4}{V}$), sub-knee Zener clamping, and oversized bleeder selections (up to $\qty{100}{k\Omega}$). **Fix**: Size $Z_3$ from rectified DC levels below the Zener knee using standard E24 values ($\qty{47}{k\Omega}$–$\qty{75}{k\Omega}$) and verify IEC 61131-2 off-state rejection ($\le \qty{20}{V}$ RMS) via transient SPICE.
+4. **Omitted Thévenin Loading and E24 Substitutions Starving Optocoupler LED Drive (5/20 unique teams)**: Bench ON-state LED current $I_{F,\text{on}}$ dropped to $\qty{2.16}{mA}$–$\qty{4.09}{mA}$ against $\qty{5}{mA}$ targets, forcing ad hoc resistor swaps on the breadboard (e.g., replacing $\qty{27}{k\Omega}$/$\qty{56}{k\Omega}$ with $\qty{20}{k\Omega}$/$\qty{68}{k\Omega}$). Calculating continuous exact resistor values without accounting for RC Thévenin loading ($Z_{\text{th}} = R_1 \parallel X_C$), $\pm 20\%$ film-capacitor tolerances, commercial E24 availability, or stacked diode/Zener drops starved the optocoupler emitter. **Fix**: Solve LED current using exact complex Thévenin impedance, subtract all worst-case forward drops, and lock standard E24 values through min-max tolerance corner SPICE runs before assembly.
+5. **Non-Zero Off-State Output Floor from MCU Pull-Up Conflicts and Wiring Leakage (4/20 unique teams)**: With $\qty{127}{V}$ RMS mains disconnected, the logic output failed to settle to $\qty{0}{V}$, reading $\qty{7.3}{mV}$ on breadboards and up to $\qty{0.1}{V}$–$\qty{0.964}{V}$ at MCU pins against microvolt-level predictions. Enabling an internal `INPUT_PULLUP` on a microcontroller GPIO while driving an emitter pull-down topology—or leaving a weakly pulled-down phototransistor exposed to dark current and $\qty{60}{Hz}$ jumper-wire coupling—elevates the OFF-state voltage floor. **Fix**: Disable conflicting internal pull-ups to match topology polarity, add a dedicated low-impedance pull-down (plus a $\qty{100}{k\Omega}$ base-emitter bleed resistor if pin 6 is exposed), and physically segregate mains wiring from logic leads.
+:::
+
+## PLC Project Integration Step
+
+::: {.callout-note}
+### Capstone PLC Interface Contract — Block 02
+- **KiCad Hierarchical Sheet**: `block_02_ac_inputs.kicad_sch` (`01_circuits/kicad_master_project/`)
+- **Field Terminals**: `VAC_120_L`, `VAC_120_N`
+- **MCU / Logic Interface**: Isolated active-low or filtered logic output `DI_AC_0..3` referenced to `DGND`.
+:::

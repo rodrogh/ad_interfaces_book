@@ -1,0 +1,25 @@
+# Industrial Analog Outputs (PWM/DAC to 0–10 V, 4–20 mA & F/V) {#sec-ch05}
+
+*Drafting status: Skeleton ready. Populate from `00_sources/handouts/Practica 4.docx` and `00_sources/slides/Practica 4.pptx`.*
+
+## Industrial Context & Failure Motivation
+
+Driving proportional valves, variable-frequency drives (VFDs), and analog actuators with stable 0–10 V or 4–20 mA outputs from microcontroller PWM or DAC peripherals.
+
+## Real Lab Pitfalls
+
+::: {.callout-warning}
+### Real Lab Pitfalls (Observed Across Analog Output Deliverables)
+1. **4–20 mA Loop Zero-Scale Offset, Non-Linearity & BJT Thermal Margin (7/13 unique teams)**: Zero-scale loop current offsets (3.83 mA to 5.20 mA vs. 4.00 mA target), mid-scale non-linearity (11.0 mA to 13.3 mA vs. 12.0 mA), full-scale overshoot (up to 22.01 mA), and marginal BJT thermal headroom under 24 V short-circuit load conditions.. **Root Cause**: Op-amp input offset voltage (Vos) and ground-rail headroom limitations in LM358 at the 400 mV zero-scale threshold, +/-5% carbon-film tolerances on Rsense = 100 Ohm and control dividers, solderless breadboard contact resistance, and under-rated BC337 pass transistors (0.625 W max vs. 0.44–0.48 W worst-case dissipation).. **Fix**: Replace LM358 with a low-Vos rail-to-rail op-amp (OPA333 or TLV9062), specify <= 1% (or 0.1%) thin-film resistors for Rsense and the 0.4–2.0 V setpoint divider with Kelvin sensing, and mandate >= 2x thermal derating using medium-power NPN pass transistors (TIP31C or BCP56 on copper pour) above the 0.48 W short-circuit dissipation.
+1. **Unbuffered & Unscaled Sallen-Key PWM-to-DC Tracking Errors (6/13 unique teams)**: Severe DC offset drift, non-linear duty-cycle tracking, and loop overdrive when feeding Interface 2, forcing empirical bench resistor retuning (such as adding a 34.5 kOhm offset resistor).. **Root Cause**: Unbuffered resistive loading between the MCU PWM pin, scaling dividers, and Sallen-Key feedback network; omitting the post-filter divider or leaving Butterworth passband gain (K = 1.586 or 2.0) uncompensated for 3.3 V ESP32 PWM; electrolytic leakage/ESR in 6.8–10 uF capacitors; and op-amp V_OL/V_OH saturation near rails.. **Fix**: Buffer the MCU PWM output with a regulated CMOS logic gate prior to filtering, use 1% metal-film resistors with low-leakage C0G/NP0 or film capacitors (47–150 nF), select a rail-to-rail I/O op-amp (MCP6002/TLV9062), and incorporate a post-filter precision attenuator scaled for V_PWM_high (3.3 V or 5.0 V) to hit 0.40–2.00 V.
+1. **Breadboard Rail Miswiring, BOM Rating Mismatches & Decade-Prefix Errors (3/13 unique teams)**: Mixed supply rails, floating ground returns, 1000x filter-capacitance errors (159 uF vs. 159 nF; 1 uF vs. 0.1 uF), underrated BOM parts (1N5817 20 V on 24 V rail; BD135 vs. BD139), and misapplied INA128 gain formulas.. **Root Cause**: Simultaneously wiring four unisolated stages across +24 V, +5 V, and +/-Vs rails on solderless breadboards without standalone stage verification, combined with unit-prefix conversion slips (uF vs. nF), BOM substitutions, and misapplied INA128 gain equations.. **Fix**: Enforce star-grounded domain buses (FIELD_GND, AGND, DGND) with color-coded breadboard supply rails, audit BOM voltage/power ratings and filter time constants against 24 V fault limits and datasheet equations, and characterize each interface standalone before cascading.
+:::
+
+## PLC Project Integration Step
+
+::: {.callout-note}
+### Capstone PLC Interface Contract — Block 05
+- **KiCad Hierarchical Sheet**: `block_05_analog_outputs.kicad_sch` (`01_circuits/kicad_master_project/`)
+- **Field Terminals**: `AO_0_OUT`, `AO_0_GND`
+- **MCU / Logic Interface**: PWM / DAC control signals from MCU to analog conditioning stages.
+:::

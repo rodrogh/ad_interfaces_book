@@ -1,0 +1,22 @@
+# Industrial Interface Standards Quick Reference {#sec-app-a}
+
+## IEC 61131-2 Digital Input Thresholds (`24 VDC`)
+
+| Input Type | Logic 0 Max ($V_{IL,\max}$) | Logic 1 Min ($V_{IH,\min}$) | Typical Application |
+| :--- | :---: | :---: | :--- |
+| Type 1 | $\qty{5}{V}$ | $\qty{15}{V}$ | Electromechanical contacts & relay outputs |
+| Type 2 | $\qty{5}{V}$ | $\qty{11}{V}$ | Legacy 2-wire proximity sensors ($I_{\text{leak}} \le \qty{6}{mA}$) |
+| Type 3 | $\qty{5}{V}$ | $\qty{11}{V}$ | Modern 2/3-wire proximity sensors (lower power) |
+
+## Workspace Component Designator Map
+
+Every chapter owns a dedicated `100`-series component namespace across CircuiTikZ, SPICE, and KiCad:
+
+- `1xx`: Isolated Discrete DC Inputs (Ch. 1)
+- `2xx`: Isolated Discrete AC Inputs (Ch. 2)
+- `3xx`: Isolated Discrete Outputs (Ch. 3)
+- `4xx`: Industrial Analog Inputs (Ch. 4)
+- `5xx`: Industrial Analog Outputs (Ch. 5)
+- `6xx`: Precision Sensor Bridges & Nanovolt PCB Layout (Ch. 6)
+- `7xx`: Single-Ended Industrial Serial Interfaces: RS-232 (Ch. 7)
+- `8xx`: Differential Fieldbus & Full PLC Integration: RS-485 (Ch. 8)

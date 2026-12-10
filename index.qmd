@@ -1,0 +1,31 @@
+# Preface {.unnumbered}
+
+## Welcome to *Design of Analog and Digital Interfaces*
+
+Industrial electronics rarely fails because an engineer forgot Ohm's Law. It fails when a $\qty{24}{V}$ proximity sensor shares a ground return with a solenoid coil, when an optocoupler's Current Transfer Ratio ($\mathrm{CTR}$) degrades below its saturation threshold after two years on a warm factory floor, or when a $\qty{110}{V}$ AC input board lacks adequate creepage clearance per IPC-2221A.
+
+This textbook adopts a **hardware-first, failure-driven** approach to industrial interface design. Every chapter constructs one complete, testable hardware stage of a modular **Industrial Programmable Logic Controller (PLC)** compliant with IEC 61131-2 [@iec61131_2], IPC-2221A [@ipc2221a], and TIA/EIA-232/485 [@tia232f; @tia485a].
+
+## Progressive Industrial PLC Architecture
+
+| Chapter | Hardware Stage | Lab Origin | Governing Standard | Designators |
+| :-: | :--- | :--- | :--- | :---: |
+| 1 | Isolated Discrete DC Inputs ($\qty{24}{V}$ DC to Logic) | `Práctica 1` | IEC 61131-2 Type 1/2/3, IPC-2221A | `1xx` |
+| 2 | Isolated Discrete AC Inputs ($\qty{120}{V}$ AC to Logic) | `Práctica 2` | IEC 61131-2 AC, IPC-2221A | `2xx` |
+| 3 | Isolated Discrete Outputs (Relays, FETs & Opto-TRIACs) | `Práctica 3` | IEC 61131-2 DO, AN-34 | `3xx` |
+| 4 | Industrial Analog Inputs (0–$\qty{10}{V}$ & 4–$\qty{20}{mA}$ Conditioning) | `Práctica 4 (AI)` | IEC 61131-2 AI | `4xx` |
+| 5 | Industrial Analog Outputs (PWM/DAC to 0–$\qty{10}{V}$, 4–$\qty{20}{mA}$ & F/V) | `Práctica 4 (AO) + F/V` | IEC 61131-2 AO | `5xx` |
+| 6 | Precision Sensor Bridges & Nanovolt PCB Layout | `Práctica 7` | Wheatstone / INA / Low-Noise | `6xx` |
+| 7 | Single-Ended Industrial Serial Interfaces (RS-232) | `Práctica 5` + `P5 PCB` | TIA/EIA-232-F | `7xx` |
+| 8 | Differential Fieldbus & Full PLC Integration (RS-485) | `Práctica 6` + `Ordinario` | TIA/EIA-485-A, TSB-89-A | `8xx` |
+
+## How Every Chapter Is Organized
+
+1. **Industrial Context & Governing Standard Requirements**
+2. **Circuit Architecture & Component Parameters**
+3. **Governing Equations & Analytical Synthesis**
+4. **SPICE Verification vs. Analytical Predictions**
+5. **Three-Tier PCB Design Progression**
+6. **Real Lab Pitfalls** (distilled from real laboratory bench troubleshooting)
+7. **PLC Project Integration Step**
+8. **Three-Tier Design Problems**

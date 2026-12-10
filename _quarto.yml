@@ -1,0 +1,46 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "Design of Analog and Digital Interfaces"
+  subtitle: "Industrial PLC Hardware from Sensor to Fieldbus"
+  author: "Engineering Faculty — Universidad Anáhuac"
+  date: today
+  chapters:
+    - index.qmd
+    - 02_chapters/ch01_discrete_dc_inputs.qmd
+    - 02_chapters/ch02_discrete_ac_inputs.qmd
+    - 02_chapters/ch03_discrete_outputs.qmd
+    - 02_chapters/ch04_analog_inputs.qmd
+    - 02_chapters/ch05_analog_outputs.qmd
+    - 02_chapters/ch06_precision_bridges_pcb.qmd
+    - 02_chapters/ch07_rs232_serial.qmd
+    - 02_chapters/ch08_rs485_plc_integration.qmd
+  appendices:
+    - 02_chapters/appendices/app_a_standards_reference.qmd
+
+bibliography: references.bib
+lang: en
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    number-sections: true
+    code-fold: true
+    default-image-extension: svg
+    include-in-header: mathjax-macros.html
+  pdf:
+    documentclass: scrreprt
+    output-file: "Design-of-Analog-and-Digital-Interfaces"
+    pdf-engine: pdflatex
+    papersize: letter
+    toc: true
+    lof: true
+    lot: true
+    number-sections: true
+    colorlinks: true
+    default-image-extension: pdf
+    include-in-header: preamble.tex

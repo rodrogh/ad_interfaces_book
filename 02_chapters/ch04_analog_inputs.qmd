@@ -1,0 +1,25 @@
+# Industrial Analog Inputs (0–10 V & 4–20 mA Conditioning) {#sec-ch04}
+
+*Drafting status: Skeleton ready. Populate from `00_sources/handouts/Practica 4.docx` and `00_sources/slides/Practica 4.pptx`.*
+
+## Industrial Context & Failure Motivation
+
+Interfacing industrial sensors, thermocouples, and 4–20 mA current loops to microcontroller ADCs while rejecting common-mode plant noise, ground loops, and lightning transients.
+
+## Real Lab Pitfalls
+
+::: {.callout-warning}
+### Real Lab Pitfalls (Observed Across Analog Conditioning Deliverables)
+1. **Unanchored Schottky Clamp Rail & Fault-Current Divergence (7/13 unique teams)**: Anomalous ADC-node clamp voltages (0.09 V, 3.16 V, 3.85 V, 4.95 V, 5.50 V, and up to 9.1 V on 3.3 V ESP32 rails) and fault-current errors up to 63.3% above calculation (0.19 mA to 1.0 mA vs. 0.29–0.37 mA predicted) during +24 V overvoltage testing with the MCU disconnected.. **Root Cause**: Disconnecting the MCU leaves the VCC clamp bus floating or lacking a stiff shunt sink (allowing the node to drift below rail or float above absolute maximum pin limits); compounded by tying 3.3 V MCU clamps to 5 V rails, selecting a 20 V 1N5817 diode for a 24 V fault test, +/-5% divider tolerances, and microamp-level ammeter burden errors.. **Fix**: Terminate the upper Schottky diode into a local, stiff Zener/TVS shunt sink (<= 3.6 V for 3.3 V MCUs; 5.1 V Zener or SMAJ33A for 5 V MCUs) independent of the detachable MCU rail, enforce V_RRM >= 40 V (1N5819, BAT54, or SB240), and size R_in with 1% resistors for <= 0.5 mA fault current at 24 V.
+1. **Single-Supply Common-Mode & Output Clipping in INA128 / LM358 Stages (4/13 unique teams)**: Gain collapse near the 4 mA (0.4 V) floor, inability to swing across 0–10 V or 0.8–4.0 V on single supplies, and 3.3 V ADC top-rail saturation, forcing bench conversion to symmetric dual supplies.. **Root Cause**: Deploying legacy non-rail-to-rail devices (INA128/INA128P, LM358) on single-ended supplies without accounting for their 1.5–2 V input common-mode (V_CM) and output swing headroom limitations near GND and Vcc.. **Fix**: Use true single-supply rail-to-rail op-amps (MCP6002, TLV9062) and instrumentation amplifiers (INA333, INA122, AD623), or provide a dedicated bipolar analog supply (+/-5 V to +/-15 V within datasheet limits) while clamping the ADC output <= 3.2 V for 3.3 V MCUs.
+1. **Breadboard Rail Miswiring, BOM Rating Mismatches & Decade-Prefix Errors (3/13 unique teams)**: Mixed supply rails, floating ground returns, 1000x filter-capacitance errors (159 uF vs. 159 nF; 1 uF vs. 0.1 uF), underrated BOM parts (1N5817 20 V on 24 V rail; BD135 vs. BD139), and misapplied INA128 gain formulas.. **Root Cause**: Simultaneously wiring four unisolated stages across +24 V, +5 V, and +/-Vs rails on solderless breadboards without standalone stage verification, combined with unit-prefix conversion slips (uF vs. nF), BOM substitutions, and misapplied INA128 gain equations.. **Fix**: Enforce star-grounded domain buses (FIELD_GND, AGND, DGND) with color-coded breadboard supply rails, audit BOM voltage/power ratings and filter time constants against 24 V fault limits and datasheet equations, and characterize each interface standalone before cascading.
+:::
+
+## PLC Project Integration Step
+
+::: {.callout-note}
+### Capstone PLC Interface Contract — Block 04
+- **KiCad Hierarchical Sheet**: `block_04_analog_inputs.kicad_sch` (`01_circuits/kicad_master_project/`)
+- **Field Terminals**: `AI_0_P`, `AI_0_N` (0–10 V / 4–20 mA)
+- **MCU / Logic Interface**: Conditioned analog voltage `AN_IN_0..3` referenced to `AGND` feeding MCU ADC channels.
+:::

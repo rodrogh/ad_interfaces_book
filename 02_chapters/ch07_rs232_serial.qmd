@@ -1,0 +1,26 @@
+# Single-Ended Industrial Serial Interfaces (RS-232) {#sec-ch07}
+
+*Drafting status: Skeleton ready. Populate from `00_sources/handouts/Practica 5.docx` and TIA/EIA-232-F [@tia232f].*
+
+## Industrial Context & Failure Motivation
+
+Why connecting a $\qty{5}{V}$ UART directly to a DB9 port destroys microcontrollers, and how charge-pump transceivers generate bipolar $\pm\qty{10}{V}$ swings from a single $\qty{5}{V}$ rail.
+
+## Real Lab Pitfalls
+
+::: {.callout-warning}
+### Real Lab Pitfalls (Observed Across 15 Unique Bench Deliverables)
+1. **Coarse Sweep Steps Masking Receiver Hysteresis (8/15 unique teams)**: Bench DC transfer curves on `RIN`/`ROUT` showed zero hysteresis, $\pm\qty{2}{V}$ step shifts straddling $\qty{0}{V}$, or inverted switching thresholds ($V_{IT+} < V_{IT-}$), and two teams misattributed `TIN` charge-pump droop to driver hysteresis. Stepping the input in coarse $\qty{2.0}{V}$ to $\qty{2.4}{V}$ increments jumped completely over the narrow $\qty{0.3}{V}$ to $\qty{0.5}{V}$ Schmitt-trigger band within a single step interval. **Fix**: Sweep `RIN` in fine $\qty{0.1}{V}$ to $\qty{0.2}{V}$ steps across $\qty{-2}{V}$ to $\qty{+3}{V}$ in both directions to resolve $V_{IT+}$ and $V_{IT-}$, and keep hysteresis characterization strictly on the receiver stage.
+2. **5 V Transceiver Supply Over-Volting 3.3 V MCU RX Pins (2/15 unique teams)**: DMM checks on `R1OUT` measured $\qty{4.945}{V}$ to $\qty{4.947}{V}$ ($V_{OL} = \qty{5.6}{mV}$ to $\qty{8.47}{mV}$) alongside $\pm\qty{8.93}{V}$ RS-232 lines, over-stressing non-$\qty{5}{V}$-tolerant ESP32 RX inputs by $\approx\qty{1.65}{V}$ above $\qty{3.3}{V}$. Teams supplied the MAX3232 from $\qty{5}{V}$ rather than the MCU rail while tying `R1OUT` directly to $\qty{3.3}{V}$ GPIO. **Fix**: Power MAX3232 transceivers directly from the $\qty{3.3}{V}$ MCU rail (rated down to $\qty{3.0}{V}$), or add a voltage divider, active level shifter, or digital isolator when interfacing with a $\qty{5}{V}$ rail.
+3. **Charge-Pump Capacitor Value, Polarity, and $V^+$ Return Errors (2/15 unique teams)**: Driver outputs collapsed or failed negative inversion on `T1OUT` until one team moved storage capacitor `C3` ($V^+$) from `GND` to `VCC` and another replaced $\qty{0.1}{\mu F}$ capacitors with $\qty{1}{\mu F}$ to obtain $\qty{+6.09}{V} / \qty{-6.14}{V}$. Polarized electrolytics, high ESR, breadboard lead inductance, or misread datasheet $V^+$ return topologies starved the switched-capacitor doubler/inverter. **Fix**: Use low-ESR X7R ceramic capacitors ($\ge\qty{16}{V}$, $\qty{0.1}{\mu F}$ to $\qty{1}{\mu F}$ per IC variant) placed immediately at `C1`/`C2`/`V+`/`V-`, verify the $V^+$ return node in the part's datasheet, and confirm symmetric bipolar rails before UART testing.
+4. **TX/RX Crossover Swaps and TTL-vs-RS-232 Link Mismatches (2/15 unique teams)**: End-to-end serial links produced no valid waveforms or failed to display transmitted frames in the PC monitor even when static DC level-shifter checks ($\pm\qty{6}{V}$ to $\pm\qty{10}{V}$ TX, $\qty{0}{V}/\qty{3.3}{V}$ RX) passed. Swapped MCU `TX`/`RX` pairs, DB9 pin 2/3 DTE/DCE ambiguity, or attaching a unipolar TTL USB-to-UART dongle to bipolar RS-232 pins broke framing and inverted logic. **Fix**: Trace the full `MCU TX -> TIN -> TOUT -> RIN -> ROUT -> MCU RX` path, confirm a negative idle mark ($\approx\qty{-5.4}{V}$ to $\qty{-6}{V}$) with a DMM and live start/stop bits on an oscilloscope, and connect DE-9 ports only to genuine RS-232 interfaces.
+5. **Intermittent Breadboard Contacts Collapsing 19,200 bps Framing (1/15 unique teams)**: Bidirectional UART communication dropped frames and failed completely at the target $\qty{19.2}{kbps}$, operating reliably only when reduced to $\qty{300}{bps}$. High-resistance, intermittent breadboard sockets and loose jumper wires attenuated fast signal edges and introduced contact chatter alongside baud-rate timing errors. **Fix**: Move high-speed serial links off worn breadboards onto soldered headers or crimped DE-9 null-modem harnesses, and verify the $\qty{52.08}{\mu s}$ bit period at $\qty{19.2}{kbps}$ on an oscilloscope before debugging protocol logic.
+:::
+
+## PLC Project Integration Step
+
+::: {.callout-note}
+### Capstone PLC Interface Contract — Block 07
+- **KiCad Hierarchical Sheet**: `block_07_rs232.kicad_sch` (`01_circuits/kicad_master_project/`)
+- **Logic Interface**: `UART_TX`, `UART_RX`, `VCC_5V`, `DGND`.
+:::
